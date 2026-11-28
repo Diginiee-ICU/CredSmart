@@ -118,9 +118,9 @@ const normalizeSlug = (slug) =>
     .slice(0, 64);
 
 const projectPublicBrandConfig = (row) => ({
-  organization_id: row.organization_id,
-  brand_slug: row.brand_slug || '',
-  custom_domain: '',
+  organization_id: row.organization_id || row.org_id,
+  brand_slug: row.brand_slug || normalizeSlug(row.brand_name) || '',
+  custom_domain: row.custom_domain || '',
   brand_name: row.brand_name || 'CredSmart',
   brand_tagline: row.brand_tagline || '',
   powered_by_text: row.powered_by_text || '',
@@ -144,21 +144,103 @@ const projectPublicBrandConfig = (row) => ({
 // 1. PUBLIC RESOLVER (For Auth / Branded Portal Slugs before login)
 // ============================================================================
 
-// GET /api/white-label/resolve?slug=
+// GET /api/white-label/resolve?slug= (also resolves by Host header for custom domains)
 router.get('/white-label/resolve', optionalAuth, async (req, res) => {
   try {
-    const rawSlug = normalizeSlug(req.query.slug || '');
+    // ── Custom domain resolution (highest priority) ───────────────────────
+    const hostHeader = String(
+      req.query.host ||
+      req.headers['x-forwarded-host'] ||
+      req.headers['host'] ||
+      ''
+    ).trim().toLowerCase().replace(/:\d+$/, '');
+
+    const isCustomHost =
+      hostHeader &&
+      !hostHeader.includes('credsmart.online') &&
+      !hostHeader.includes('localhost') &&
+      !hostHeader.includes('127.0.0.1') &&
+      !hostHeader.includes('vercel.app') &&
+      !hostHeader.includes('cloudflare');
+
+    if (isCustomHost) {
+      const domainRes = await pool.query(
+        `SELECT c.*, o.name AS org_name
+         FROM white_label_configs c
+         LEFT JOIN organizations o ON (o.id = COALESCE(c.organization_id, c.org_id))
+         WHERE c.is_activated = true
+           AND (c.is_enabled IS TRUE OR c.is_enabled IS NULL)
+           AND LOWER(TRIM(COALESCE(c.custom_domain, ''))) = $1
+         LIMIT 1`,
+        [hostHeader]
+      );
+      if (domainRes.rows.length > 0) {
+        return res.json({ active: true, brand: projectPublicBrandConfig(domainRes.rows[0]) });
+      }
+    }
+
+    // ── Slug / brand param resolution ─────────────────────────────────────
+    const rawInput = String(
+      req.query.slug ||
+      req.query.brand ||
+      req.query.brand_slug ||
+      req.query.name ||
+      req.query.org ||
+      req.query.b ||
+      ''
+    ).trim();
+
+    const rawSlug = normalizeSlug(rawInput);
+    const cleanLower = rawInput.toLowerCase();
+    const alphaNumericOnly = cleanLower.replace(/[^a-z0-9]/g, '');
 
     let row = null;
 
-    if (rawSlug) {
+    if (rawSlug || cleanLower || alphaNumericOnly) {
       const slugRes = await pool.query(
-        `SELECT * FROM white_label_configs
-         WHERE is_activated = true AND is_enabled = true AND LOWER(brand_slug) = $1
+        `SELECT c.*, o.name AS org_name, r.requested_brand_name
+         FROM white_label_configs c
+         LEFT JOIN organizations o ON (o.id = COALESCE(c.organization_id, c.org_id))
+         LEFT JOIN white_label_requests r ON (r.id = c.request_id OR r.organization_id = COALESCE(c.organization_id, c.org_id))
+         WHERE c.is_activated = true
+           AND (c.is_enabled IS TRUE OR c.is_enabled IS NULL)
+           AND (
+             LOWER(TRIM(COALESCE(c.brand_slug, ''))) = $1
+             OR LOWER(REGEXP_REPLACE(TRIM(COALESCE(c.brand_slug, '')), '[^a-zA-Z0-9]+', '-', 'g')) = $1
+             OR REGEXP_REPLACE(LOWER(TRIM(COALESCE(c.brand_slug, ''))), '[^a-z0-9]', '', 'g') = $2
+             OR LOWER(TRIM(COALESCE(c.brand_name, ''))) = $3
+             OR LOWER(REGEXP_REPLACE(TRIM(COALESCE(c.brand_name, '')), '[^a-zA-Z0-9]+', '-', 'g')) = $1
+             OR REGEXP_REPLACE(LOWER(TRIM(COALESCE(c.brand_name, ''))), '[^a-z0-9]', '', 'g') = $2
+             OR LOWER(TRIM(COALESCE(o.name, ''))) = $3
+             OR LOWER(REGEXP_REPLACE(TRIM(COALESCE(o.name, '')), '[^a-zA-Z0-9]+', '-', 'g')) = $1
+             OR REGEXP_REPLACE(LOWER(TRIM(COALESCE(o.name, ''))), '[^a-z0-9]', '', 'g') = $2
+             OR LOWER(TRIM(COALESCE(r.requested_brand_name, ''))) = $3
+             OR LOWER(REGEXP_REPLACE(TRIM(COALESCE(r.requested_brand_name, '')), '[^a-zA-Z0-9]+', '-', 'g')) = $1
+             OR REGEXP_REPLACE(LOWER(TRIM(COALESCE(r.requested_brand_name, ''))), '[^a-z0-9]', '', 'g') = $2
+             OR c.organization_id::text = $3
+             OR c.org_id::text = $3
+           )
+         ORDER BY
+           (LOWER(TRIM(COALESCE(c.brand_slug, ''))) = $1) DESC,
+           (LOWER(TRIM(COALESCE(c.brand_name, ''))) = $3) DESC,
+           c.updated_at DESC
          LIMIT 1`,
-        [rawSlug]
+        [rawSlug, alphaNumericOnly, cleanLower]
       );
       if (slugRes.rows.length > 0) row = slugRes.rows[0];
+    }
+
+    // Fallback for authenticated tenant when visiting resolve endpoint without parameters
+    if (!row && req.orgId) {
+      const orgRes = await pool.query(
+        `SELECT * FROM white_label_configs
+         WHERE (organization_id = $1 OR org_id = $1)
+           AND is_activated = true
+           AND (is_enabled IS TRUE OR is_enabled IS NULL)
+         LIMIT 1`,
+        [req.orgId]
+      );
+      if (orgRes.rows.length > 0) row = orgRes.rows[0];
     }
 
     if (!row) {
@@ -213,8 +295,12 @@ router.get('/white-label/status', async (req, res) => {
       [orgId]
     );
 
-    const config = cfgRes.rows.length > 0 ? cfgRes.rows[0] : null;
+    let config = cfgRes.rows.length > 0 ? cfgRes.rows[0] : null;
     const requestRow = reqRes.rows.length > 0 ? reqRes.rows[0] : null;
+
+    if (config && config.is_activated && (!config.brand_slug || !String(config.brand_slug).trim())) {
+      config.brand_slug = normalizeSlug(config.brand_name || requestRow?.requested_brand_name || `brand-${String(orgId).slice(0, 6)}`);
+    }
 
     return res.json({
       is_platform_admin: platformAdmin,
@@ -432,7 +518,9 @@ router.put('/white-label/config', async (req, res) => {
       return res.status(400).json({ error: 'Brand name cannot be empty' });
     }
 
-    const brandSlug = body.brand_slug !== undefined ? (normalizeSlug(body.brand_slug) || null) : existing.rows[0].brand_slug;
+    const brandSlug = body.brand_slug !== undefined
+      ? (normalizeSlug(body.brand_slug) || normalizeSlug(brandName) || null)
+      : (existing.rows[0].brand_slug || normalizeSlug(brandName) || null);
 
     if (brandSlug) {
       const conflict = await pool.query(
@@ -447,31 +535,32 @@ router.put('/white-label/config', async (req, res) => {
     const updated = await pool.query(
       `UPDATE white_label_configs SET
          brand_slug = $2,
-         custom_domain = NULL,
-         brand_name = $3,
-         brand_tagline = $4,
-         powered_by_text = $5,
-         hide_platform_branding = $6,
-         logo_light_url = $7,
-         logo_dark_url = $8,
-         favicon_url = $9,
-         splash_logo_url = $10,
-         primary_color = $11,
-         secondary_color = $12,
-         sidebar_theme = $13,
-         support_email = $14,
-         support_phone = $15,
-         website_url = $16,
-         meta_title = $17,
-         meta_description = $18,
-         custom_footer_text = $19,
-         is_enabled = $20,
+         custom_domain = $3,
+         brand_name = $4,
+         brand_tagline = $5,
+         powered_by_text = $6,
+         hide_platform_branding = $7,
+         logo_light_url = $8,
+         logo_dark_url = $9,
+         favicon_url = $10,
+         splash_logo_url = $11,
+         primary_color = $12,
+         secondary_color = $13,
+         sidebar_theme = $14,
+         support_email = $15,
+         support_phone = $16,
+         website_url = $17,
+         meta_title = $18,
+         meta_description = $19,
+         custom_footer_text = $20,
+         is_enabled = $21,
          updated_at = NOW()
        WHERE organization_id = $1 OR org_id = $1
        RETURNING *`,
       [
         orgId,
         brandSlug,
+        String(body.custom_domain ?? existing.rows[0].custom_domain ?? '').trim().toLowerCase().replace(/^https?:\/\//i, '').replace(/\/.*$/, '').slice(0, 253) || null,
         brandName,
         String(body.brand_tagline ?? existing.rows[0].brand_tagline ?? '').trim().slice(0, 180),
         String(body.powered_by_text ?? existing.rows[0].powered_by_text ?? '').trim().slice(0, 120),

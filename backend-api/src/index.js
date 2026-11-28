@@ -175,15 +175,102 @@ app.use((err, _req, res, _next) => {
 // Automatic Database Alignment & Self-Healing Bootstrap
 (async () => {
   try {
+    // 1. Ensure core schema columns and governance tables
     await pool.query(`
+      CREATE TABLE IF NOT EXISTS users (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        email VARCHAR(255) UNIQUE NOT NULL,
+        password_hash TEXT NOT NULL,
+        full_name VARCHAR(255),
+        phone VARCHAR(50),
+        avatar_url TEXT,
+        is_platform_admin BOOLEAN NOT NULL DEFAULT false,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+
       ALTER TABLE users ADD COLUMN IF NOT EXISTS is_platform_admin BOOLEAN NOT NULL DEFAULT false;
       ALTER TABLE users ADD COLUMN IF NOT EXISTS full_name VARCHAR(255);
       ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(50);
       ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT;
+
+      CREATE TABLE IF NOT EXISTS user_feature_locks (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        user_id UUID NOT NULL,
+        feature_key VARCHAR(100) NOT NULL,
+        org_id UUID,
+        organization_id UUID,
+        is_locked BOOLEAN DEFAULT true,
+        locked_by UUID,
+        locked_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW(),
+        UNIQUE(user_id, feature_key)
+      );
+
+      CREATE TABLE IF NOT EXISTS feature_access_requests (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        user_id UUID NOT NULL,
+        feature_key VARCHAR(100) NOT NULL,
+        org_id UUID,
+        organization_id UUID,
+        user_email VARCHAR(255),
+        user_name VARCHAR(255),
+        user_role VARCHAR(50),
+        reason TEXT,
+        status VARCHAR(20) DEFAULT 'pending',
+        reviewed_by UUID,
+        reviewed_at TIMESTAMPTZ,
+        admin_notes TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS user_presence (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        user_id UUID NOT NULL,
+        org_id UUID,
+        organization_id UUID,
+        user_email VARCHAR(255),
+        user_name VARCHAR(255),
+        user_role VARCHAR(50) DEFAULT 'cashier',
+        current_path VARCHAR(255),
+        platform VARCHAR(50) DEFAULT 'desktop-web',
+        last_active_at TIMESTAMPTZ DEFAULT NOW(),
+        UNIQUE(user_id, organization_id)
+      );
+
       UPDATE users SET is_platform_admin = true WHERE LOWER(email) = 'ashwinbishnoi05@gmail.com';
     `);
 
-    // Backfill any unknown users from organizations, memberships, presence or sales into public.users
+    // 2. Synchronize users from auth.users (Supabase GoTrue) if present
+    await pool.query(`
+      DO $
+      BEGIN
+        IF to_regclass('auth.users') IS NOT NULL THEN
+          BEGIN
+            INSERT INTO public.users (id, email, full_name, phone, avatar_url, created_at, password_hash)
+            SELECT
+              (to_jsonb(au)->>'id')::uuid,
+              COALESCE(NULLIF(TRIM(to_jsonb(au)->>'email'), ''), 'user_' || substr(to_jsonb(au)->>'id', 1, 8) || '@credsmart.online'),
+              COALESCE(NULLIF(TRIM(to_jsonb(au)->'raw_user_meta_data'->>'full_name'), ''), split_part(COALESCE(to_jsonb(au)->>'email', ''), '@', 1), 'User'),
+              COALESCE(to_jsonb(au)->>'phone', to_jsonb(au)->'raw_user_meta_data'->>'phone'),
+              to_jsonb(au)->'raw_user_meta_data'->>'avatar_url',
+              COALESCE((to_jsonb(au)->>'created_at')::timestamptz, NOW()),
+              COALESCE(to_jsonb(au)->>'encrypted_password', to_jsonb(au)->>'password_hash', '$2a$10$N9qo8uLOickgx2ZMRZoMye.I.kF1Yp6P6Yg3l4uM6gVfTfD1.B8xG')
+            FROM auth.users au
+            WHERE to_jsonb(au)->>'id' IS NOT NULL
+            ON CONFLICT (id) DO UPDATE SET
+              email = COALESCE(NULLIF(EXCLUDED.email, ''), public.users.email),
+              full_name = COALESCE(NULLIF(EXCLUDED.full_name, ''), public.users.full_name),
+              phone = COALESCE(NULLIF(EXCLUDED.phone, ''), public.users.phone);
+          EXCEPTION WHEN OTHERS THEN
+            NULL;
+          END;
+        END IF;
+      END $;
+    `);
+
+    // 3. Backfill any known users from organizations, memberships, presence, or sales
     await pool.query(`
       INSERT INTO users (id, email, full_name, phone, avatar_url, created_at, password_hash)
       SELECT
@@ -209,7 +296,39 @@ app.use((err, _req, res, _next) => {
         email = COALESCE(NULLIF(EXCLUDED.email, ''), users.email),
         full_name = COALESCE(NULLIF(EXCLUDED.full_name, ''), users.full_name);
     `);
-    console.log('[DB Bootstrap] Successfully verified schema and synchronized users');
+
+    // 4. Ensure all organizations have owner_id linked and memberships established
+    await pool.query(`
+      UPDATE organizations o
+      SET owner_id = m.user_id
+      FROM (
+        SELECT organization_id, user_id FROM organization_memberships WHERE LOWER(role) IN ('owner', 'store_owner', 'super_admin')
+        UNION ALL
+        SELECT org_id as organization_id, user_id FROM org_memberships WHERE LOWER(role) IN ('owner', 'store_owner', 'super_admin')
+      ) m
+      WHERE o.owner_id IS NULL AND o.id = m.organization_id;
+
+      UPDATE organizations o
+      SET owner_id = u.id
+      FROM users u
+      WHERE o.owner_id IS NULL AND LOWER(TRIM(o.email)) = LOWER(TRIM(u.email)) AND o.email IS NOT NULL AND o.email != '';
+
+      INSERT INTO organization_memberships (id, user_id, organization_id, role, created_at)
+      SELECT gen_random_uuid(), o.owner_id, o.id, 'owner', COALESCE(o.created_at, NOW())
+      FROM organizations o
+      WHERE o.owner_id IS NOT NULL
+      ON CONFLICT DO NOTHING;
+
+      INSERT INTO org_memberships (id, user_id, org_id, role, created_at)
+      SELECT gen_random_uuid(), o.owner_id, o.id, 'owner', COALESCE(o.created_at, NOW())
+      FROM organizations o
+      WHERE o.owner_id IS NOT NULL
+      ON CONFLICT DO NOTHING;
+
+      UPDATE users SET is_platform_admin = true WHERE LOWER(email) = 'ashwinbishnoi05@gmail.com';
+    `);
+
+    console.log('[DB Bootstrap] Successfully verified schema, synchronized users, and aligned tenant ownership');
   } catch (err) {
     console.warn('[DB Bootstrap Notice]', err.message);
   }

@@ -16,6 +16,7 @@ import { settingsApi } from "@/services/settingsApi";
 import { ROUTE_PATHS, SuitePreference, resolvePostLoginRoute, completeOnboardingSuiteSetup } from "@/config/routes";
 import { OnboardingSuiteSelector } from "@/components/OnboardingSuiteSelector";
 import { useOrganization, getPendingOnboarding, setPendingOnboarding, clearPendingOnboarding, PendingOnboardingData } from "@/hooks/useOrganization";
+import { useAuth } from "@/hooks/useAuth";
 import {
   Dialog,
   DialogContent,
@@ -89,7 +90,8 @@ export default function Auth() {
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { refresh: refreshOrganization } = useOrganization();
+  const { user } = useAuth();
+  const { refresh: refreshOrganization, userRole } = useOrganization();
   const { brand, isWhiteLabeled } = useWhiteLabel();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -503,6 +505,39 @@ export default function Auth() {
               : "All-in-One Completely Free Business Management Platform"}
           </p>
         </div>
+
+        {user && (
+          <div className="mb-4 p-3 rounded-xl bg-blue-50/90 dark:bg-slate-900 border border-blue-200 dark:border-blue-900/60 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold text-blue-900 dark:text-blue-300">
+                You are currently signed in
+              </p>
+              <p className="text-xs text-slate-600 dark:text-slate-400 truncate">
+                {user.email}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => navigate(resolvePostLoginRoute(userRole))}
+                className="h-7 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+              >
+                <span>Go to Dashboard</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await supabase.auth.signOut();
+                  window.location.reload();
+                }}
+                className="h-7 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 font-medium text-xs transition-colors cursor-pointer"
+              >
+                Sign Out
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Dual Suite Selection Cards — displayed on step 1 */}
         {step === 1 && (

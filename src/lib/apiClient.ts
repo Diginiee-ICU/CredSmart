@@ -209,12 +209,12 @@ export async function apiClient<T>(
   if (!skipAuth && !requestHeaders.has("Authorization")) {
     try {
       if (supabase?.auth?.getSession) {
-        const { data } = await supabase.auth.getSession();
-        let token = data?.session?.access_token;
+        const sessionRes = await supabase.auth.getSession();
+        let token = sessionRes?.data?.session?.access_token;
         if (token && isJwtExpiringSoon(token) && supabase?.auth?.refreshSession) {
-          const { data: refreshed } = await supabase.auth.refreshSession();
-          if (refreshed?.session?.access_token) {
-            token = refreshed.session.access_token;
+          const refreshRes = await supabase.auth.refreshSession();
+          if (refreshRes?.data?.session?.access_token) {
+            token = refreshRes.data.session.access_token;
           }
         }
         if (token) {

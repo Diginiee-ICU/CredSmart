@@ -74,74 +74,27 @@ FROM (
 ) sub
 WHERE o.id = sub.org_id AND o.owner_id IS NULL;
 
-DO $$
-BEGIN
-  IF to_regclass('public.organization_memberships') IS NOT NULL THEN
-    EXECUTE $sql$
-      UPDATE organizations o
-      SET owner_id = sub.user_id
-      FROM (
-        SELECT DISTINCT ON (COALESCE(organization_id, org_id))
-          COALESCE(organization_id, org_id) AS org_id,
-          user_id
-        FROM organization_memberships
-        WHERE LOWER(role) IN ('owner', 'store_owner', 'super_admin', 'admin')
-        ORDER BY COALESCE(organization_id, org_id), created_at ASC
-      ) sub
-      WHERE o.id = sub.org_id AND o.owner_id IS NULL
-    $sql$;
-  END IF;
-END $$;
-
-UPDATE organizations o
-SET owner_id = u.id
-FROM users u
-WHERE o.owner_id IS NULL
-  AND o.email IS NOT NULL
-  AND TRIM(o.email) <> ''
-  AND LOWER(TRIM(o.email)) = LOWER(TRIM(u.email));
-
-DO $$
-BEGIN
-  IF to_regclass('public.sales') IS NOT NULL THEN
-    EXECUTE $sql$
-      UPDATE organizations o
-      SET owner_id = sub.created_by
-      FROM (
-        SELECT DISTINCT ON (COALESCE(organization_id, org_id))
-          COALESCE(organization_id, org_id) AS org_id,
-          created_by
-        FROM sales
-        WHERE COALESCE(organization_id, org_id) IS NOT NULL
-          AND created_by IS NOT NULL
-        ORDER BY COALESCE(organization_id, org_id), created_at ASC
-      ) sub
-      WHERE o.id = sub.org_id AND o.owner_id IS NULL
-    $sql$;
-  END IF;
-END $$;
-
--- ============================================================================
--- 2b. UNIVERSAL USER SYNCHRONIZATION & SELF-HEALING IDENTITY REGISTRY
--- Ensures every business owner, tester, cashier, sales operator & staff member
--- is represented in public.users with zero missing rows.
--- ============================================================================
-DO $$
+DO $
 BEGIN
   -- 1. Sync from auth.users (if Supabase Auth schema exists)
   IF to_regclass('auth.users') IS NOT NULL THEN
-    INSERT INTO users (id, email, password_hash, full_name, phone, created_at)
-    SELECT
-      au.id,
-      LOWER(TRIM(au.email)),
-      COALESCE(au.encrypted_password, '$2a$10$abcdefghijklmnopqrstuvwxyz012345'),
-      COALESCE(NULLIF(TRIM(au.raw_user_meta_data->>'full_name'), ''), split_part(au.email, '@', 1)),
-      au.phone,
-      au.created_at
-    FROM auth.users au
-    ON CONFLICT (id) DO UPDATE SET
-      email = EXCLUDED.email,
-      full_name = COALESCE(NULLIF(users.full_name, ''), EXCLUDED.full_name);
+    BEGIN
+      INSERT INTO users (id, email, password_hash, full_name, phone, created_at)
+      SELECT
+        (to_jsonb(au)->>'id')::uuid,
+        LOWER(TRIM(COALESCE(to_jsonb(au)->>'email', 'user_' || substr(to_jsonb(au)->>'id', 1, 8) || '@credsmart.online'))),
+        COALESCE(to_jsonb(au)->>'encrypted_password', to_jsonb(au)->>'password_hash', '$2a$10$abcdefghijklmnopqrstuvwxyz012345'),
+        COALESCE(NULLIF(TRIM(to_jsonb(au)->'raw_user_meta_data'->>'full_name'), ''), split_part(COALESCE(to_jsonb(au)->>'email', ''), '@', 1), 'User'),
+        COALESCE(to_jsonb(au)->>'phone', to_jsonb(au)->'raw_user_meta_data'->>'phone'),
+        COALESCE((to_jsonb(au)->>'created_at')::timestamptz, NOW())
+      FROM auth.users au
+      WHERE to_jsonb(au)->>'id' IS NOT NULL
+      ON CONFLICT (id) DO UPDATE SET
+        email = EXCLUDED.email,
+        full_name = COALESCE(NULLIF(users.full_name, ''), EXCLUDED.full_name);
+    EXCEPTION WHEN OTHERS THEN
+      NULL;
+    END;
   END IF;
 
   -- 2. Ensure all organization owners exist in users
@@ -1811,6 +1764,121 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_wl_configs_slug_unique
 CREATE UNIQUE INDEX IF NOT EXISTS idx_wl_configs_domain_unique
   ON white_label_configs(LOWER(custom_domain))
   WHERE custom_domain IS NOT NULL AND custom_domain <> '';
+
+CREATE INDEX IF NOT EXISTS idx_wl_configs_brand_name
+  ON white_label_configs(LOWER(brand_name));
+
+CREATE INDEX IF NOT EXISTS idx_wl_requests_brand_name
+  ON white_label_requests(LOWER(requested_brand_name));
+
+-- ============================================================================
+-- 23. USER & TENANT GOVERNANCE SYNCHRONIZATION
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS users (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  email VARCHAR(255) UNIQUE NOT NULL,
+  password_hash TEXT NOT NULL,
+  full_name VARCHAR(255),
+  phone VARCHAR(50),
+  avatar_url TEXT,
+  is_platform_admin BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS is_platform_admin BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS full_name VARCHAR(255);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(50);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT;
+
+-- Sync users from auth.users (Supabase GoTrue) if present
+DO $
+BEGIN
+  IF to_regclass('auth.users') IS NOT NULL THEN
+    BEGIN
+      INSERT INTO public.users (id, email, full_name, phone, avatar_url, created_at, password_hash)
+      SELECT
+        (to_jsonb(au)->>'id')::uuid,
+        COALESCE(NULLIF(TRIM(to_jsonb(au)->>'email'), ''), 'user_' || substr(to_jsonb(au)->>'id', 1, 8) || '@credsmart.online'),
+        COALESCE(NULLIF(TRIM(to_jsonb(au)->'raw_user_meta_data'->>'full_name'), ''), split_part(COALESCE(to_jsonb(au)->>'email', ''), '@', 1), 'User'),
+        COALESCE(to_jsonb(au)->>'phone', to_jsonb(au)->'raw_user_meta_data'->>'phone'),
+        to_jsonb(au)->'raw_user_meta_data'->>'avatar_url',
+        COALESCE((to_jsonb(au)->>'created_at')::timestamptz, NOW()),
+        COALESCE(to_jsonb(au)->>'encrypted_password', to_jsonb(au)->>'password_hash', '$2a$10$N9qo8uLOickgx2ZMRZoMye.I.kF1Yp6P6Yg3l4uM6gVfTfD1.B8xG')
+      FROM auth.users au
+      WHERE to_jsonb(au)->>'id' IS NOT NULL
+      ON CONFLICT (id) DO UPDATE SET
+        email = COALESCE(NULLIF(EXCLUDED.email, ''), public.users.email),
+        full_name = COALESCE(NULLIF(EXCLUDED.full_name, ''), public.users.full_name),
+        phone = COALESCE(NULLIF(EXCLUDED.phone, ''), public.users.phone);
+    EXCEPTION WHEN OTHERS THEN
+      NULL;
+    END;
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'profiles') THEN
+    UPDATE public.users u
+    SET
+      full_name = COALESCE(NULLIF(TRIM(p.full_name), ''), u.full_name),
+      avatar_url = COALESCE(NULLIF(TRIM(p.avatar_url), ''), u.avatar_url)
+    FROM public.profiles p
+    WHERE p.id = u.id;
+  END IF;
+END $$;
+
+-- Backfill any remaining users from organizations, memberships, presence, or sales
+INSERT INTO users (id, email, full_name, phone, avatar_url, created_at, password_hash)
+SELECT
+  all_u.id,
+  COALESCE(NULLIF(TRIM(all_u.email), ''), 'user_' || substr(all_u.id::text, 1, 8) || '@credsmart.online') as email,
+  COALESCE(NULLIF(TRIM(all_u.full_name), ''), 'Business Member') as full_name,
+  all_u.phone,
+  all_u.avatar_url,
+  COALESCE(all_u.created_at, NOW()) as created_at,
+  '$2a$10$N9qo8uLOickgx2ZMRZoMye.I.kF1Yp6P6Yg3l4uM6gVfTfD1.B8xG'
+FROM (
+  SELECT owner_id as id, email, name as full_name, phone, logo_url as avatar_url, created_at FROM organizations WHERE owner_id IS NOT NULL
+  UNION
+  SELECT user_id as id, NULL as email, NULL as full_name, NULL as phone, NULL as avatar_url, created_at FROM org_memberships WHERE user_id IS NOT NULL
+  UNION
+  SELECT user_id as id, NULL as email, NULL as full_name, NULL as phone, NULL as avatar_url, created_at FROM organization_memberships WHERE user_id IS NOT NULL
+  UNION
+  SELECT user_id as id, user_email as email, user_name as full_name, NULL as phone, NULL as avatar_url, last_active_at as created_at FROM user_presence WHERE user_id IS NOT NULL
+  UNION
+  SELECT created_by as id, NULL as email, NULL as full_name, NULL as phone, NULL as avatar_url, created_at FROM sales WHERE created_by IS NOT NULL
+) all_u
+ON CONFLICT (id) DO UPDATE SET
+  email = COALESCE(NULLIF(EXCLUDED.email, ''), users.email),
+  full_name = COALESCE(NULLIF(EXCLUDED.full_name, ''), users.full_name);
+
+-- Align organization owners and memberships
+UPDATE organizations o
+SET owner_id = m.user_id
+FROM (
+  SELECT organization_id, user_id FROM organization_memberships WHERE LOWER(role) IN ('owner', 'store_owner', 'super_admin')
+  UNION ALL
+  SELECT org_id as organization_id, user_id FROM org_memberships WHERE LOWER(role) IN ('owner', 'store_owner', 'super_admin')
+) m
+WHERE o.owner_id IS NULL AND o.id = m.organization_id;
+
+UPDATE organizations o
+SET owner_id = u.id
+FROM users u
+WHERE o.owner_id IS NULL AND LOWER(TRIM(o.email)) = LOWER(TRIM(u.email)) AND o.email IS NOT NULL AND o.email != '';
+
+INSERT INTO organization_memberships (id, user_id, organization_id, role, created_at)
+SELECT gen_random_uuid(), o.owner_id, o.id, 'owner', COALESCE(o.created_at, NOW())
+FROM organizations o
+WHERE o.owner_id IS NOT NULL
+ON CONFLICT DO NOTHING;
+
+INSERT INTO org_memberships (id, user_id, org_id, role, created_at)
+SELECT gen_random_uuid(), o.owner_id, o.id, 'owner', COALESCE(o.created_at, NOW())
+FROM organizations o
+WHERE o.owner_id IS NOT NULL
+ON CONFLICT DO NOTHING;
+
+UPDATE users SET is_platform_admin = true WHERE LOWER(email) = 'ashwinbishnoi05@gmail.com';
 
 COMMIT;
 

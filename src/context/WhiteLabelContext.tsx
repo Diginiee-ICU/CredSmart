@@ -53,14 +53,50 @@ const WhiteLabelContext = createContext<WhiteLabelContextValue>({
 const extractBrandSlugFromLocation = (): string => {
   if (typeof window === "undefined") return "";
   try {
+    // 0. Custom domain — if running on a non-CredSmart host, resolve by host
+    const host = window.location.hostname.toLowerCase();
+    const isCustomDomain =
+      host &&
+      !host.includes("credsmart.online") &&
+      !host.includes("localhost") &&
+      !host.includes("127.0.0.1") &&
+      !host.includes("vercel.app") &&
+      !host.includes("cloudflare") &&
+      !host.includes("netlify");
+    if (isCustomDomain) {
+      return `__host__:${host}`;
+    }
+
+    // 1. Search Query Parameter: ?brand=slug, ?b=slug, or ?slug=slug
     const params = new URLSearchParams(window.location.search);
-    const paramSlug = params.get("brand");
+    const paramSlug = params.get("brand") || params.get("b") || params.get("slug");
     if (paramSlug && paramSlug.trim()) {
       const normalized = paramSlug.trim().toLowerCase();
       localStorage.setItem(WL_SLUG_CACHE_KEY, normalized);
       return normalized;
     }
 
+    // 2. Hash Routing Check (e.g. #/b/slug or #/auth?brand=slug)
+    if (window.location.hash) {
+      const hashPath = window.location.hash.replace(/^#/, "");
+      const hashPathMatch = hashPath.match(/^\/b\/([a-zA-Z0-9-]+)/);
+      if (hashPathMatch?.[1]) {
+        const normalized = hashPathMatch[1].trim().toLowerCase();
+        localStorage.setItem(WL_SLUG_CACHE_KEY, normalized);
+        return normalized;
+      }
+      if (hashPath.includes("?")) {
+        const hashParams = new URLSearchParams(hashPath.split("?")[1]);
+        const hashSlug = hashParams.get("brand") || hashParams.get("b") || hashParams.get("slug");
+        if (hashSlug && hashSlug.trim()) {
+          const normalized = hashSlug.trim().toLowerCase();
+          localStorage.setItem(WL_SLUG_CACHE_KEY, normalized);
+          return normalized;
+        }
+      }
+    }
+
+    // 3. Path Matching: /b/:slug
     const pathMatch = window.location.pathname.match(/^\/b\/([a-zA-Z0-9-]+)/);
     if (pathMatch?.[1]) {
       const normalized = pathMatch[1].trim().toLowerCase();
@@ -68,6 +104,7 @@ const extractBrandSlugFromLocation = (): string => {
       return normalized;
     }
 
+    // 4. Remembered from localStorage
     const remembered = localStorage.getItem(WL_SLUG_CACHE_KEY);
     if (remembered && remembered.trim()) {
       return remembered.trim().toLowerCase();
@@ -180,13 +217,15 @@ export function WhiteLabelProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      // 2. Public resolution by ?brand=slug or /b/:slug
+      // 2. Public resolution by ?brand=slug or /b/:slug or custom domain host
       const slug = extractBrandSlugFromLocation();
 
       if (slug) {
-        const pubRes = await whiteLabelApi.resolvePublicBrand({
-          slug,
-        });
+        const isHostResolution = slug.startsWith("__host__:");
+        const resolveParam = isHostResolution
+          ? { host: slug.replace("__host__:", "") }
+          : { slug };
+        const pubRes = await whiteLabelApi.resolvePublicBrand(resolveParam);
         if (pubRes.data?.active && pubRes.data.brand) {
           applyResolvedBrand(pubRes.data.brand, true);
           return;

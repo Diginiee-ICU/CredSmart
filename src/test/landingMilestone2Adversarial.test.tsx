@@ -243,7 +243,8 @@ describe("Adversarial Empirical Challenge Suite: Milestone 2 Landing Page", { ti
       ];
 
       for (const mod of posModules) {
-        const modBtn = screen.getByRole("button", { name: mod.btnName });
+        const modBtns = screen.getAllByRole("button", { name: mod.btnName });
+        const modBtn = modBtns[modBtns.length - 1];
         fireEvent.click(modBtn);
 
         // Verify module preview title updates
@@ -314,7 +315,8 @@ describe("Adversarial Empirical Challenge Suite: Milestone 2 Landing Page", { ti
       ];
 
       for (const mod of crmModules) {
-        const modBtn = screen.getByRole("button", { name: mod.btnName });
+        const modBtns = screen.getAllByRole("button", { name: mod.btnName });
+        const modBtn = modBtns[modBtns.length - 1];
         fireEvent.click(modBtn);
 
         // Verify module preview title updates

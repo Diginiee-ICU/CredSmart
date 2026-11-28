@@ -11,6 +11,7 @@ import {
 import { WhiteLabelProvider } from "@/context/WhiteLabelContext";
 import WhiteLabelSettings from "@/pages/WhiteLabelSettings";
 import AdminPortal from "@/pages/AdminPortal";
+import Auth from "@/pages/Auth";
 import { CredSmartLogo } from "@/components/public/CredSmartLogo";
 
 // Mock Supabase
@@ -434,6 +435,42 @@ describe("CredSmart White-Label Branding & Key Approval Suite", () => {
       const res = await whiteLabelApi.resolvePublicBrand({ slug: "metropos" });
       expect(res.data?.active).toBe(true);
       expect(res.data?.brand?.brand_name).toBe("MetroPOS");
+    });
+
+    it("renders branded auth portal with signed-in banner when an authenticated user opens a branded url", async () => {
+      mockUser = { id: "user-tenant-1", email: "owner@apexstore.in" };
+      vi.spyOn(global, "fetch").mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.includes("/white-label/resolve")) {
+          return new Response(
+            JSON.stringify({
+              active: true,
+              brand: {
+                brand_slug: "woodzire",
+                brand_name: "Woodzire Interiors",
+                brand_tagline: "Custom Furniture POS",
+                primary_color: "#16A34A",
+              },
+            }),
+            { status: 200 }
+          );
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      });
+
+      render(
+        <MemoryRouter initialEntries={["/auth?brand=woodzire"]}>
+          <WhiteLabelProvider>
+            <Auth />
+          </WhiteLabelProvider>
+        </MemoryRouter>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText(/You are currently signed in/i)).toBeDefined();
+        expect(screen.getByText("owner@apexstore.in")).toBeDefined();
+        expect(screen.getByText(/Go to Dashboard/i)).toBeDefined();
+      });
     });
   });
 });

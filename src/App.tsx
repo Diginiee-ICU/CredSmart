@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "next-themes";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, HashRouter, Routes, Route, Navigate, Outlet, useLocation, useParams } from "react-router-dom";
+import { BrowserRouter, HashRouter, Routes, Route, Navigate, Outlet, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import { OrgProvider, useOrganization } from "@/hooks/useOrganization";
 import { WhiteLabelProvider, useWhiteLabel } from "@/context/WhiteLabelContext";
@@ -212,19 +212,28 @@ function AppEntryRoute() {
 
 function BrandSlugEntry() {
   const { brandSlug } = useParams<{ brandSlug: string }>();
-  const slug = encodeURIComponent(String(brandSlug || "").trim().toLowerCase());
-  return <Navigate to={slug ? `/auth?brand=${slug}` : ROUTE_PATHS.auth} replace />;
+  const [searchParams] = useSearchParams();
+  const slug = String(brandSlug || "").trim().toLowerCase();
+  if (!slug) {
+    return <Navigate to={ROUTE_PATHS.auth} replace />;
+  }
+  const newParams = new URLSearchParams(searchParams);
+  newParams.set("brand", slug);
+  return <Navigate to={`/auth?${newParams.toString()}`} replace />;
 }
 
 function AuthRoute() {
   const { user, loading } = useAuth();
   const { userRole } = useOrganization();
+  const [searchParams] = useSearchParams();
+  const hasBrandParam = Boolean(searchParams.get("brand"));
 
   if (loading) {
     return <SleekRouteLoader />;
   }
 
-  if (user) {
+  // Only auto-redirect away if user is signed in AND not viewing/testing a branded portal URL
+  if (user && !hasBrandParam) {
     const dest = resolvePostLoginRoute(userRole);
     return <Navigate to={dest} replace />;
   }
@@ -415,6 +424,10 @@ const App = () => (
                       <Route path="/settings/invoice" element={<LegacyRedirect to="/billing/settings/invoice" />} />
                       <Route path="/settings/print" element={<LegacyRedirect to="/billing/settings/print" />} />
                       <Route path="/settings/white-label" element={<LegacyRedirect to="/billing/settings/white-label" />} />
+                      <Route path="/white-label" element={<LegacyRedirect to="/billing/settings/white-label" />} />
+                      <Route path="/whitelabel" element={<LegacyRedirect to="/billing/settings/white-label" />} />
+                      <Route path="/billing/white-label" element={<LegacyRedirect to="/billing/settings/white-label" />} />
+                      <Route path="/billing/settings/whitelabel" element={<LegacyRedirect to="/billing/settings/white-label" />} />
                       <Route path="/settings/reminders" element={<LegacyRedirect to="/billing/settings" />} />
                       <Route path="/settings/ca-sharing" element={<LegacyRedirect to="/billing/reports" />} />
                       <Route path="/settings/pricing" element={<LegacyRedirect to="/pricing" />} />

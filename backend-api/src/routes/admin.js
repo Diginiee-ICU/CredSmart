@@ -54,7 +54,11 @@ const isPlatformAdmin = async (reqUser) => {
   }
   try {
     const roleRes = await pool.query(
-      `SELECT 1 FROM org_memberships WHERE user_id = $1 AND LOWER(role) = 'super_admin' LIMIT 1`,
+      `SELECT 1 FROM (
+         SELECT role FROM org_memberships WHERE user_id = $1
+         UNION ALL
+         SELECT role FROM organization_memberships WHERE user_id = $1
+       ) m WHERE LOWER(m.role) = 'super_admin' LIMIT 1`,
       [reqUser.id]
     );
     if (roleRes.rows.length > 0) return true;
@@ -309,12 +313,33 @@ router.get('/admin/metrics', requireAdminAccess, async (req, res) => {
     let totalUsersCount;
     let totalOrgsCount;
     if (usePlatformScope) {
-      const [uCountRes, oCountRes] = await Promise.all([
-        pool.query('SELECT COUNT(*)::int as count FROM users'),
-        pool.query('SELECT COUNT(*)::int as count FROM organizations'),
-      ]);
-      totalUsersCount = uCountRes.rows[0]?.count || 0;
-      totalOrgsCount = oCountRes.rows[0]?.count || 0;
+      try {
+        const [uCountRes, oCountRes] = await Promise.all([
+          pool.query(`
+            SELECT COUNT(DISTINCT id)::int as count FROM (
+              SELECT id FROM users
+              UNION
+              SELECT user_id AS id FROM org_memberships WHERE user_id IS NOT NULL
+              UNION
+              SELECT user_id AS id FROM organization_memberships WHERE user_id IS NOT NULL
+              UNION
+              SELECT owner_id AS id FROM organizations WHERE owner_id IS NOT NULL
+              UNION
+              SELECT created_by AS id FROM sales WHERE created_by IS NOT NULL
+            ) all_u
+          `),
+          pool.query('SELECT COUNT(*)::int as count FROM organizations'),
+        ]);
+        totalUsersCount = uCountRes.rows[0]?.count || 0;
+        totalOrgsCount = oCountRes.rows[0]?.count || 0;
+      } catch (_cntErr) {
+        try {
+          const uCountRes = await pool.query('SELECT COUNT(*)::int as count FROM users');
+          totalUsersCount = uCountRes.rows[0]?.count || 0;
+        } catch (_e) {
+          totalUsersCount = 0;
+        }
+      }
     }
 
     // 2. Today's Billings Count & Amount
@@ -373,17 +398,26 @@ router.get('/admin/metrics', requireAdminAccess, async (req, res) => {
     try {
       staffSalesRes = await pool.query(
         `SELECT 
-           COALESCE(COALESCE(s.created_by, o.owner_id)::text, o.id::text, 'unassigned') as user_id,
-           COALESCE(NULLIF(TRIM(u.full_name), ''), split_part(u.email, '@', 1), o.name, 'Business Operator') as user_name,
-           COALESCE(u.email, o.email, '') as user_email,
-           COALESCE(o.name, 'Business') as organization_name,
-           COUNT(s.id)::int as count,
-           COALESCE(SUM(COALESCE(NULLIF(s.total_amount, 0), s.total, 0)), 0)::numeric(12,2) as total
-         FROM sales s
-         LEFT JOIN organizations o ON o.id = COALESCE(s.organization_id, s.org_id)
-         LEFT JOIN users u ON u.id = COALESCE(s.created_by, o.owner_id)
-         WHERE ${salesScopeWhere}
-         GROUP BY COALESCE(COALESCE(s.created_by, o.owner_id)::text, o.id::text, 'unassigned'), u.full_name, u.email, o.name, o.email
+           sub.user_id,
+           sub.user_name,
+           sub.user_email,
+           sub.organization_name,
+           COUNT(sub.sale_id)::int as count,
+           COALESCE(SUM(sub.sale_amount), 0)::numeric(12,2) as total
+         FROM (
+           SELECT 
+             s.id as sale_id,
+             COALESCE(NULLIF(s.total_amount, 0), s.total, 0) as sale_amount,
+             COALESCE(COALESCE(s.created_by, o.owner_id)::text, o.id::text, 'unassigned') as user_id,
+             COALESCE(NULLIF(TRIM(u.full_name), ''), split_part(u.email, '@', 1), o.name, 'Business Operator') as user_name,
+             COALESCE(u.email, o.email, '') as user_email,
+             COALESCE(o.name, 'Business') as organization_name
+           FROM sales s
+           LEFT JOIN organizations o ON o.id = COALESCE(s.organization_id, s.org_id)
+           LEFT JOIN users u ON u.id = COALESCE(s.created_by, o.owner_id)
+           WHERE ${salesScopeWhere}
+         ) sub
+         GROUP BY sub.user_id, sub.user_name, sub.user_email, sub.organization_name
          ORDER BY count DESC
          LIMIT 25`,
         params
@@ -391,17 +425,26 @@ router.get('/admin/metrics', requireAdminAccess, async (req, res) => {
     } catch (_staffSalesErr) {
       staffSalesRes = await pool.query(
         `SELECT 
-           COALESCE(s.created_by::text, o.id::text, 'unassigned') as user_id,
-           COALESCE(NULLIF(TRIM(u.full_name), ''), split_part(u.email, '@', 1), o.name, 'Business Operator') as user_name,
-           COALESCE(u.email, o.email, '') as user_email,
-           COALESCE(o.name, 'Business') as organization_name,
-           COUNT(s.id)::int as count,
-           COALESCE(SUM(COALESCE(NULLIF(s.total_amount, 0), s.total, 0)), 0)::numeric(12,2) as total
-         FROM sales s
-         LEFT JOIN users u ON u.id = s.created_by
-         LEFT JOIN organizations o ON o.id = COALESCE(s.organization_id, s.org_id)
-         WHERE ${salesScopeWhere}
-         GROUP BY COALESCE(s.created_by::text, o.id::text, 'unassigned'), u.full_name, u.email, o.name, o.email
+           sub.user_id,
+           sub.user_name,
+           sub.user_email,
+           sub.organization_name,
+           COUNT(sub.sale_id)::int as count,
+           COALESCE(SUM(sub.sale_amount), 0)::numeric(12,2) as total
+         FROM (
+           SELECT 
+             s.id as sale_id,
+             COALESCE(NULLIF(s.total_amount, 0), s.total, 0) as sale_amount,
+             COALESCE(s.created_by::text, o.id::text, 'unassigned') as user_id,
+             COALESCE(NULLIF(TRIM(u.full_name), ''), split_part(u.email, '@', 1), o.name, 'Business Operator') as user_name,
+             COALESCE(u.email, o.email, '') as user_email,
+             COALESCE(o.name, 'Business') as organization_name
+           FROM sales s
+           LEFT JOIN users u ON u.id = s.created_by
+           LEFT JOIN organizations o ON o.id = COALESCE(s.organization_id, s.org_id)
+           WHERE ${salesScopeWhere}
+         ) sub
+         GROUP BY sub.user_id, sub.user_name, sub.user_email, sub.organization_name
          ORDER BY count DESC
          LIMIT 25`,
         params
@@ -750,8 +793,6 @@ router.get('/admin/users', requireAdminAccess, async (req, res) => {
           SELECT user_id, COALESCE(NULLIF(user_role, ''), 'cashier') AS role, last_active_at AS created_at, 5 AS prio FROM user_presence WHERE (organization_id = $1 OR org_id = $1)
           UNION ALL
           SELECT created_by AS user_id, 'cashier' AS role, created_at, 6 AS prio FROM sales WHERE (organization_id = $1 OR org_id = $1) AND created_by IS NOT NULL
-          UNION ALL
-          SELECT created_by AS user_id, 'cashier' AS role, created_at, 7 AS prio FROM invoices WHERE (organization_id = $1 OR org_id = $1) AND created_by IS NOT NULL
         ) m
         LEFT JOIN users u ON u.id = m.user_id
         LEFT JOIN organizations o ON o.id = $1
@@ -784,26 +825,43 @@ router.get('/admin/users', requireAdminAccess, async (req, res) => {
       const safeOrgQuery = `
         SELECT DISTINCT ON (m.user_id)
           m.user_id as id,
-          COALESCE(u.email, o.email, '') as email,
-          COALESCE(NULLIF(TRIM(u.full_name), ''), split_part(COALESCE(u.email, ''), '@', 1), o.name, 'Business Member') as full_name,
+          COALESCE(u.email, p.user_email, o.email, '') as email,
+          COALESCE(NULLIF(TRIM(u.full_name), ''), NULLIF(TRIM(p.user_name), ''), split_part(COALESCE(u.email, p.user_email, ''), '@', 1), o.name, 'Business Member') as full_name,
           u.phone,
           u.avatar_url,
-          COALESCE(u.created_at, NOW()) as created_at,
+          COALESCE(u.created_at, m.created_at, NOW()) as created_at,
           $1::uuid as organization_id,
           COALESCE(o.name, 'Business') as organization_name,
           COALESCE(NULLIF(TRIM(m.role), ''), 'owner') as role,
-          'offline' as presence_status,
-          0::int as bill_count,
-          0::numeric(12,2) as bill_total,
+          CASE
+            WHEN p.last_active_at >= NOW() - INTERVAL '3 minutes' THEN 'online'
+            WHEN p.last_active_at >= NOW() - INTERVAL '15 minutes' THEN 'idle'
+            ELSE 'offline'
+          END as presence_status,
+          COALESCE(sc.bill_count, 0)::int as bill_count,
+          COALESCE(sc.bill_total, 0)::numeric(12,2) as bill_total,
           0::int as locked_features_count
         FROM (
-          SELECT user_id, role FROM org_memberships WHERE (org_id = $1 OR organization_id = $1)
+          SELECT user_id, role, created_at, 1 AS prio FROM org_memberships WHERE (org_id = $1 OR organization_id = $1)
           UNION ALL
-          SELECT owner_id as user_id, 'owner' as role FROM organizations WHERE id = $1 AND owner_id IS NOT NULL
+          SELECT user_id, role, created_at, 2 AS prio FROM organization_memberships WHERE (organization_id = $1 OR org_id = $1)
+          UNION ALL
+          SELECT owner_id as user_id, 'owner' as role, created_at, 3 AS prio FROM organizations WHERE id = $1 AND owner_id IS NOT NULL
+          UNION ALL
+          SELECT created_by as user_id, 'cashier' as role, created_at, 4 AS prio FROM sales WHERE (organization_id = $1 OR org_id = $1) AND created_by IS NOT NULL
+          UNION ALL
+          SELECT user_id, 'cashier' as role, last_active_at as created_at, 5 AS prio FROM user_presence WHERE (organization_id = $1 OR org_id = $1)
         ) m
         LEFT JOIN users u ON u.id = m.user_id
         LEFT JOIN organizations o ON o.id = $1
-        ORDER BY m.user_id;
+        LEFT JOIN user_presence p ON p.user_id = m.user_id AND (p.organization_id = $1 OR p.org_id = $1)
+        LEFT JOIN (
+          SELECT created_by, COUNT(*)::int as bill_count, SUM(COALESCE(NULLIF(total_amount, 0), total, 0)) as bill_total
+          FROM sales
+          WHERE (organization_id = $1 OR org_id = $1)
+          GROUP BY created_by
+        ) sc ON sc.created_by = m.user_id
+        ORDER BY m.user_id, m.prio ASC, m.created_at ASC;
       `;
       const fallbackOrgRes = await pool.query(safeOrgQuery, [orgId]);
       return res.json(fallbackOrgRes.rows || []);
