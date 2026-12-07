@@ -45,7 +45,8 @@ if (htmlContent.includes('src="/assets/') || htmlContent.includes('href="/assets
     .replace(/src="\/assets\//g, 'src="./assets/')
     .replace(/href="\/assets\//g, 'href="./assets/')
     .replace(/href="\/favicon/g, 'href="./favicon')
-    .replace(/src="\/IMG_9301/g, 'src="./IMG_9301');
+    .replace(/src="\/IMG_9301/g, 'src="./IMG_9301')
+    .replace(/src="\/splash-logo/g, 'src="./splash-logo');
   fs.writeFileSync(indexHtmlPath, patchedHtml, "utf8");
 }
 console.log("[2/4] Frontend distribution verified successfully.");

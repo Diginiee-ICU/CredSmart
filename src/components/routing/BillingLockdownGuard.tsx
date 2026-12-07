@@ -9,8 +9,8 @@ import { toast } from "@/hooks/use-toast";
 export function SleekRouteLoader() {
   const { brand, isWhiteLabeled } = useWhiteLabel();
   const splashSrc = isWhiteLabeled
-    ? brand.splash_logo_url || brand.logo_light_url || brand.favicon_url || "/IMG_9301.GIF"
-    : "/IMG_9301.GIF";
+    ? brand.splash_logo_url || brand.logo_light_url || brand.favicon_url || "/splash-logo.jpg"
+    : "/splash-logo.jpg";
 
   return (
     <div className="min-h-[100dvh] w-full bg-white flex flex-col items-center justify-center p-4 sm:p-6 select-none animate-in fade-in duration-200">
@@ -28,7 +28,7 @@ export function SleekRouteLoader() {
               style={{
                 background: isWhiteLabeled
                   ? `linear-gradient(90deg, ${brand.primary_color}, ${brand.secondary_color})`
-                  : "linear-gradient(90deg, #2563eb, #f59e0b)",
+                  : "linear-gradient(90deg, #2563eb, #f97316)",
               }}
             />
           </div>

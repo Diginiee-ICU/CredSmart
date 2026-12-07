@@ -16,7 +16,7 @@ import { ProductsProvider } from "@/context/ProductsContext";
 import { NetworkInvoicesProvider } from "@/hooks/useNetworkInvoices";
 import { ROUTE_PATHS, MANAGER_ROLES, isRouteAllowedForRole, resolvePostLoginRoute } from "@/config/routes";
 import { LegacyRedirect } from "@/components/routing/LegacyRedirect";
-import { BillingLockdownGuard } from "@/components/routing/BillingLockdownGuard";
+import { BillingLockdownGuard, SleekRouteLoader } from "@/components/routing/BillingLockdownGuard";
 import ScrollToTop from "@/components/ScrollToTop";
 import { NativePlatformBridge } from "@/components/native/NativePlatformBridge";
 import { isNativePlatform } from "@/services/nativeCapacitor";
@@ -87,43 +87,7 @@ const queryClient = new QueryClient({
   },
 });
 
-export function SleekRouteLoader() {
-  const { brand, isWhiteLabeled } = useWhiteLabel();
-  const logoSrc = isWhiteLabeled
-    ? brand.splash_logo_url || brand.logo_dark_url || brand.favicon_url || "/logo-icon.png"
-    : "/logo-icon.png";
-
-  return (
-    <div
-      className="min-h-[100dvh] w-full flex flex-col items-center justify-center select-none animate-in fade-in duration-300"
-      style={{ background: "#050c1a" }}
-    >
-      <div className="flex flex-col items-center justify-center gap-6">
-        <img
-          src={logoSrc}
-          alt={brand.brand_name}
-          className="w-32 h-32 sm:w-40 sm:h-40 object-contain select-none drop-shadow-2xl"
-          loading="eager"
-        />
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-40 h-0.5 bg-slate-800 rounded-full overflow-hidden">
-            <div
-              className="h-full w-1/2 rounded-full animate-[shimmer_1.8s_ease-in-out_infinite]"
-              style={{
-                background: isWhiteLabeled
-                  ? `linear-gradient(90deg, ${brand.primary_color}, ${brand.secondary_color})`
-                  : "linear-gradient(90deg, #3b82f6, #6366f1, #60a5fa)",
-              }}
-            />
-          </div>
-          <p className="text-[11px] font-mono font-medium text-slate-500 tracking-widest uppercase">
-            Starting {brand.brand_name}…
-          </p>
-        </div>
-      </div>
-    </div>
-  );
-}
+export { SleekRouteLoader };
 
 function ProtectedRoutes() {
   const { user, loading } = useAuth();

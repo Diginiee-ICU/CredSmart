@@ -100,7 +100,7 @@ export const DEFAULT_BRAND_CONFIG: ResolvedWhiteLabelBrand = {
   logo_light_url: "",
   logo_dark_url: "",
   favicon_url: "/favicon.png",
-  splash_logo_url: "/IMG_9301.GIF",
+  splash_logo_url: "/splash-logo.jpg",
   primary_color: "#2563EB",
   secondary_color: "#F97316",
   sidebar_theme: "dark",

@@ -468,7 +468,7 @@ app.whenReady().then(() => {
           if (url.startsWith("/assets/") || url.startsWith("\\assets\\")) {
             return callback({ path: path.join(distDir, "assets", url.slice(8)) });
           }
-          if (url.startsWith("/favicon") || url.startsWith("/IMG_9301") || url.startsWith("/manifest.json")) {
+          if (url.startsWith("/favicon") || url.startsWith("/IMG_9301") || url.startsWith("/splash-logo") || url.startsWith("/manifest.json")) {
             return callback({ path: path.join(distDir, url.slice(1)) });
           }
           const winDriveAssets = url.match(/^[a-zA-Z]:\/assets\/(.*)/);
