@@ -16,7 +16,12 @@ const DEFAULT_INVOICE_PREFIX = "INV";
 export interface OrgData {
   id: string;
   name: string;
+  legal_name?: string;
   address: string;
+  city?: string;
+  state?: string;
+  state_code?: string;
+  pincode?: string;
   phone: string;
   email: string;
   gstin: string;

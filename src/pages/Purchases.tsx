@@ -820,8 +820,12 @@ export default function Purchases() {
             {/* Primary Create Button */}
             <button
               onClick={() => {
-                setEditingDoc(null);
-                setCreateModalOpen(true);
+                if (activeTab === "purchase_invoice") {
+                  navigate("/billing/purchases/create");
+                } else {
+                  setEditingDoc(null);
+                  setCreateModalOpen(true);
+                }
               }}
               className="h-8.5 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-2xs active:scale-[0.98] transition-all flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
             >
@@ -880,8 +884,12 @@ export default function Purchases() {
                 </p>
                 <Button
                   onClick={() => {
-                    setEditingDoc(null);
-                    setCreateModalOpen(true);
+                    if (activeTab === "purchase_invoice") {
+                      navigate("/billing/purchases/create");
+                    } else {
+                      setEditingDoc(null);
+                      setCreateModalOpen(true);
+                    }
                   }}
                   size="sm"
                   className="bg-slate-900 text-white dark:bg-white dark:text-slate-900 text-xs font-bold px-3 py-1.5 mt-1 gap-1.5 shadow-2xs rounded-lg"

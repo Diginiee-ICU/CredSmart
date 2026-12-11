@@ -43,6 +43,10 @@ export const STATE_CODE_MAP: Record<string, string> = {
   "99": "Centre Jurisdiction",
 };
 
+export const INDIAN_STATES = Array.from(
+  new Set(Object.values(STATE_CODE_MAP).filter((s) => !s.includes("(Old)")))
+).sort();
+
 export interface GSTLookupResult {
   gstin: string;
   legalName: string;

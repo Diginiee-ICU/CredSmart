@@ -552,7 +552,15 @@ export default function Sales() {
   };
 
   const handleOpenCreateDoc = () => {
-    if (activeTab === "sales_return" || activeTab === "credit_note") {
+    if (activeTab === "sales_invoice") {
+      navigate("/billing/sales/create");
+    } else if (activeTab === "quotation") {
+      navigate("/billing/quotations/create");
+    } else if (activeTab === "delivery_challan") {
+      navigate("/billing/delivery-challans/create");
+    } else if (activeTab === "proforma_invoice") {
+      navigate("/billing/proforma/create");
+    } else if (activeTab === "sales_return" || activeTab === "credit_note") {
       setSelectedReturnInvoice(null);
       setEditingReturnDoc(null);
       setSalesReturnModalOpen(true);

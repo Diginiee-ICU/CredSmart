@@ -14,9 +14,9 @@ export type EwaySubSupplyType =
   | "11" // Recipient Not Known
   | "12"; // Exhibition or Fairs
 
-export type EwayDocType = "INV" | "BIL" | "BOE" | "CHL" | "OTH";
+export type EwayDocType = "INV" | "BIL" | "BOE" | "CHL" | "CNT" | "OTH";
 
-export type EwayTransMode = "1" | "2" | "3" | "4"; // 1 = Road, 2 = Rail, 3 = Air, 4 = Ship
+export type EwayTransMode = "1" | "2" | "3" | "4" | "5" | "6"; // 1=Road, 2=Rail, 3=Air, 4=Ship, 5=In Transit, 6=Metro Rail
 
 export type EwayVehicleType = "R" | "O"; // R = Regular, O = Over Dimensional Cargo
 
@@ -73,6 +73,7 @@ export interface EwayBillRecord {
   fromGstin: string;
   fromTrdName: string;
   fromAddr1: string;
+  fromAddr2?: string;
   fromPlace: string;
   fromPincode: string;
   fromStateCode: string;
@@ -81,6 +82,7 @@ export interface EwayBillRecord {
   toGstin: string;
   toTrdName: string;
   toAddr1: string;
+  toAddr2?: string;
   toPlace: string;
   toPincode: string;
   toStateCode: string;
@@ -103,6 +105,7 @@ export interface EwayBillRecord {
   transDocDate?: string;
   vehicleNo?: string; // e.g. MH12AB1234
   vehicleType: EwayVehicleType;
+  consolidatedEwayBillNo?: string;
 
   // Audit & History
   vehicleHistory?: EwayVehicleHistory[];

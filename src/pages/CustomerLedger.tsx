@@ -3,8 +3,13 @@ import { useParams, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { partiesApi } from "@/services/partiesApi";
 import { invoicesApi } from "@/services/invoicesApi";
+import { partiesService } from "@/services/partiesService";
 import { useOrganization } from "@/hooks/useOrganization";
+import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { PlusCircle } from "lucide-react";
 import {
   ArrowLeft,
   Printer,
@@ -40,8 +45,16 @@ import {
 import { cn } from "@/lib/utils";
 
 export default function CustomerLedger() {
-  const { id } = useParams<{ id: string }>();
+  const {
+    id: legacyId,
+    partyType: routePartyType,
+    partyId: routePartyId,
+  } = useParams<{ id?: string; partyType?: string; partyId?: string }>();
+  const id = routePartyId || legacyId;
+  const resolvedPartyType: "customer" | "supplier" =
+    routePartyType === "supplier" ? "supplier" : "customer";
   const navigate = useNavigate();
+  const { user } = useAuth();
   const { orgId, org } = useOrganization();
   const { toast } = useToast();
 
@@ -52,41 +65,101 @@ export default function CustomerLedger() {
   const [isVerifying, setIsVerifying] = useState(false);
   const [showAuditDetails, setShowAuditDetails] = useState(false);
   const [dateFilter, setDateFilter] = useState<"all" | "30days" | "thisMonth">("all");
+  const [payAmount, setPayAmount] = useState("");
+  const [payMode, setPayMode] = useState("Cash");
+  const [payNote, setPayNote] = useState("");
+  const [recordingPay, setRecordingPay] = useState(false);
 
   const fetchLedger = useCallback(async () => {
     if (!orgId || !id) return;
     try {
-      // 1. Get Customer Details, Credit Transactions & Sales Invoices concurrently
-      const [
-        { data: custData, error: custError },
-        { data: txData, error: txError },
-        { data: salesData }
-      ] = await Promise.all([
-        partiesApi.getCustomerById(id, orgId),
-        partiesApi.getCreditTransactions({ orgId, partyId: id, order: "asc" }),
-        invoicesApi.getSales(orgId, { customerId: id })
-      ]);
+      if (resolvedPartyType === "supplier") {
+        const [suppList, { data: txData, error: txError }, { data: purData }] = await Promise.all([
+          partiesService.listSuppliers(orgId),
+          partiesApi.getCreditTransactions({ orgId, partyId: id, order: "asc" }),
+          invoicesApi.getPurchaseInvoices(orgId, { supplierId: id }),
+        ]);
+        if (txError) throw txError;
+        const supMatch = suppList.find((s) => s.id === id) || null;
+        setCustomer(supMatch);
+        const reconResult = reconcilePartyLedger(
+          supMatch || { id, name: "Supplier", opening_balance: 0 },
+          txData || [],
+          (purData as any[]) || []
+        );
+        setReconciliation(reconResult);
+        setTransactions([...reconResult.transactions].reverse());
+      } else {
+        // 1. Get Customer Details, Credit Transactions & Sales Invoices concurrently
+        const [
+          { data: custData, error: custError },
+          { data: txData, error: txError },
+          { data: salesData }
+        ] = await Promise.all([
+          partiesApi.getCustomerById(id, orgId),
+          partiesApi.getCreditTransactions({ orgId, partyId: id, order: "asc" }),
+          invoicesApi.getSales(orgId, { customerId: id })
+        ]);
 
-      if (custError) throw custError;
-      if (txError) throw txError;
-      setCustomer(custData);
+        if (custError) throw custError;
+        if (txError) throw txError;
+        setCustomer(custData);
 
-      // 4. Run Automated Financial Ledger Reconciliation
-      const reconResult = reconcilePartyLedger(
-        custData,
-        txData || [],
-        salesData || []
-      );
-      setReconciliation(reconResult);
+        // 4. Run Automated Financial Ledger Reconciliation
+        const reconResult = reconcilePartyLedger(
+          custData,
+          txData || [],
+          salesData || []
+        );
+        setReconciliation(reconResult);
 
-      // Inverted so newest is first in the UI table
-      setTransactions([...reconResult.transactions].reverse());
+        // Inverted so newest is first in the UI table
+        setTransactions([...reconResult.transactions].reverse());
+      }
     } catch (err: unknown) {
       toast({ title: "Error fetching ledger", description: (err as any)?.message || "An error occurred", variant: "destructive" });
     } finally {
       setLoading(false);
     }
-  }, [orgId, id, toast]);
+  }, [orgId, id, resolvedPartyType, toast]);
+
+  const handleRecordKhataPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const numericAmt = Number(payAmount);
+    if (!orgId || !id || numericAmt <= 0) return;
+    setRecordingPay(true);
+    try {
+      await partiesService.recordTransaction(
+        orgId,
+        {
+          party_type: resolvedPartyType,
+          party_id: id,
+          type: "payment",
+          amount: numericAmt,
+          payment_mode: payMode || "Cash",
+          description: payNote.trim() || `Khata payment (${payMode || "Cash"})`,
+          reference_id: "",
+          reference_type: "khata_payment",
+        },
+        user?.id
+      );
+      toast({
+        title: "Khata payment recorded",
+        description: `Recorded ₹${numericAmt.toLocaleString("en-IN")} (${payMode || "Cash"}).`,
+      });
+      setPayAmount("");
+      setPayNote("");
+      await fetchLedger();
+    } catch (err: unknown) {
+      toast({
+        title: "Failed to record payment",
+        description: err instanceof Error ? err.message : "An error occurred",
+        variant: "destructive",
+      });
+    } finally {
+      setRecordingPay(false);
+    }
+  };
 
   useEffect(() => {
     fetchLedger();
@@ -220,7 +293,7 @@ export default function CustomerLedger() {
           <Button
             variant="outline"
             size="icon"
-            onClick={() => navigate(ROUTE_PATHS.customers)}
+            onClick={() => navigate(resolvedPartyType === "supplier" ? ROUTE_PATHS.parties : ROUTE_PATHS.customers)}
             className="h-10 w-10 rounded-xl shadow-sm hover:bg-muted"
           >
             <ArrowLeft className="w-4 h-4" />
@@ -534,6 +607,48 @@ export default function CustomerLedger() {
             </div>
           </div>
         </div>
+
+        {/* Record Udhar Khata Payment */}
+        <form
+          onSubmit={handleRecordKhataPayment}
+          className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end p-4 rounded-xl border border-border bg-muted/20 print:hidden"
+        >
+          <div className="space-y-1">
+            <Label className="text-xs">Record Payment (₹)</Label>
+            <Input
+              type="number"
+              min={1}
+              step="0.01"
+              required
+              value={payAmount}
+              onChange={(e) => setPayAmount(e.target.value)}
+              placeholder="0.00"
+              className="h-9 text-xs"
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Mode</Label>
+            <Input
+              value={payMode}
+              onChange={(e) => setPayMode(e.target.value)}
+              placeholder="Cash / UPI / Bank"
+              className="h-9 text-xs"
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Note / UTR</Label>
+            <Input
+              value={payNote}
+              onChange={(e) => setPayNote(e.target.value)}
+              placeholder="Payment reference or note"
+              className="h-9 text-xs"
+            />
+          </div>
+          <Button type="submit" size="sm" disabled={recordingPay} className="h-9 text-xs gap-1.5">
+            <PlusCircle className="w-3.5 h-3.5" />
+            {recordingPay ? "Saving..." : "Record Khata Entry"}
+          </Button>
+        </form>
 
         {/* Ledger Table */}
         <div className="rounded-xl border border-border overflow-hidden">

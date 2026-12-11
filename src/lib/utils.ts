@@ -5,6 +5,15 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+export function formatINR(amount: number): string {
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Number.isFinite(amount) ? amount : 0);
+}
+
 export function exportToCSV(filename: string, rows: any /* eslint-disable-line @typescript-eslint/no-explicit-any */[][]) { // eslint-disable-line @typescript-eslint/no-explicit-any
   const processRow = (row: any /* eslint-disable-line @typescript-eslint/no-explicit-any */[]) => { // eslint-disable-line @typescript-eslint/no-explicit-any
     return row

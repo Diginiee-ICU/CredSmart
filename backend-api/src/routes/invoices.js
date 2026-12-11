@@ -1105,4 +1105,297 @@ router.post('/purchase-invoices', async (req, res) => {
   }
 });
 
+router.get('/purchase-invoices/:id', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.query.org_id || req.query.organization_id;
+    const pRes = await pool.query(
+      'SELECT * FROM purchase_invoices WHERE id = $1 AND (org_id = $2 OR organization_id = $2)',
+      [req.params.id, orgId]
+    );
+    if (pRes.rows.length === 0) return res.status(404).json({ error: 'Purchase invoice not found' });
+    const itemsRes = await pool.query(
+      'SELECT * FROM purchase_invoice_items WHERE purchase_invoice_id = $1 ORDER BY created_at ASC',
+      [req.params.id]
+    );
+    return res.json({ ...pRes.rows[0], items: itemsRes.rows });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/purchase-invoices/:id', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.query.org_id || req.query.organization_id;
+    await pool.query('DELETE FROM purchase_invoices WHERE id = $1 AND (org_id = $2 OR organization_id = $2)', [req.params.id, orgId]);
+    return res.json({ success: true, id: req.params.id });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// ==================== E-WAY BILLS ====================
+
+router.get('/eway-bills', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.query.org_id || req.query.organization_id;
+    if (!orgId) return res.json([]);
+    const result = await pool.query(
+      'SELECT * FROM eway_bills WHERE (org_id = $1 OR organization_id = $1) ORDER BY created_at DESC',
+      [orgId]
+    );
+    return res.json(result.rows);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/eway-bills', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.body.org_id || req.body.organization_id;
+    if (!orgId) return res.status(400).json({ error: 'Organization ID is required' });
+    const b = { ...req.body, org_id: orgId, organization_id: orgId };
+    const cols = Object.keys(b).filter(k => /^[a-zA-Z0-9_]+$/.test(k));
+    const vals = cols.map(c => (b[c] !== null && typeof b[c] === 'object' && !(b[c] instanceof Date)) ? JSON.stringify(b[c]) : b[c]);
+    const phs = cols.map((_, i) => `$${i + 1}`).join(', ');
+    const updateCols = cols.filter(c => c !== 'id');
+    const result = await pool.query(
+      `INSERT INTO eway_bills (${cols.map(c => `"${c}"`).join(', ')}) VALUES (${phs})
+       ON CONFLICT (id) DO UPDATE SET ${updateCols.map(c => `"${c}" = EXCLUDED."${c}"`).join(', ')}, updated_at = NOW()
+       RETURNING *`,
+      vals
+    );
+    return res.status(201).json(result.rows[0]);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// ==================== UNIFIED DOCUMENTS ====================
+
+router.get('/documents', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.query.org_id || req.query.organization_id;
+    if (!orgId) return res.json([]);
+    const docTypesRaw = req.query.doc_types || req.query.doc_type;
+    const params = [orgId];
+    let filterSql = '';
+    if (docTypesRaw) {
+      const types = String(docTypesRaw)
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (types.length > 0) {
+        params.push(types);
+        filterSql = ` AND d.doc_type = ANY($${params.length})`;
+      }
+    }
+    const result = await pool.query(
+      `SELECT d.*,
+              COALESCE(
+                (SELECT json_agg(di.* ORDER BY di.created_at ASC)
+                 FROM document_items di
+                 WHERE di.document_id = d.id),
+                '[]'::json
+              ) AS document_items
+       FROM documents d
+       WHERE (d.org_id = $1 OR d.organization_id = $1)${filterSql}
+       ORDER BY d.created_at DESC
+       LIMIT 500`,
+      params
+    );
+    return res.json(result.rows);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/documents', async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const orgId = req.orgId || req.body.org_id || req.body.organization_id;
+    if (!orgId) return res.status(400).json({ error: 'Organization ID is required' });
+    const b = req.body || {};
+    const items = Array.isArray(b.items) ? b.items : [];
+
+    await client.query('BEGIN');
+    const docRes = await client.query(
+      `INSERT INTO documents (
+        id, org_id, organization_id, doc_type, document_number, reference_number,
+        original_invoice_number, party_type, party_id, party_name, party_gstin,
+        party_snapshot, billing_address, billing_pincode, place_of_supply,
+        doc_date, due_date, payment_terms, default_tax_type,
+        subtotal, discount_total, taxable_total, cgst_total, sgst_total, igst_total,
+        tax_total, round_off, grand_total, paid_amount, balance_due,
+        status, payment_mode, notes, terms, transport_details, created_by
+      ) VALUES (
+        COALESCE($1::uuid, gen_random_uuid()), $2, $2, $3, $4, $5,
+        $6, $7, $8, $9, $10,
+        $11::jsonb, $12, $13, $14,
+        COALESCE($15::date, CURRENT_DATE), $16::date, $17, $18,
+        $19, $20, $21, $22, $23, $24,
+        $25, $26, $27, $28, $29,
+        $30, $31, $32, $33, $34::jsonb, $35
+      )
+      ON CONFLICT (id) DO UPDATE SET
+        doc_type = EXCLUDED.doc_type,
+        document_number = EXCLUDED.document_number,
+        reference_number = EXCLUDED.reference_number,
+        party_name = EXCLUDED.party_name,
+        party_gstin = EXCLUDED.party_gstin,
+        party_snapshot = EXCLUDED.party_snapshot,
+        billing_address = EXCLUDED.billing_address,
+        billing_pincode = EXCLUDED.billing_pincode,
+        place_of_supply = EXCLUDED.place_of_supply,
+        doc_date = EXCLUDED.doc_date,
+        due_date = EXCLUDED.due_date,
+        subtotal = EXCLUDED.subtotal,
+        discount_total = EXCLUDED.discount_total,
+        taxable_total = EXCLUDED.taxable_total,
+        cgst_total = EXCLUDED.cgst_total,
+        sgst_total = EXCLUDED.sgst_total,
+        igst_total = EXCLUDED.igst_total,
+        tax_total = EXCLUDED.tax_total,
+        round_off = EXCLUDED.round_off,
+        grand_total = EXCLUDED.grand_total,
+        paid_amount = EXCLUDED.paid_amount,
+        balance_due = EXCLUDED.balance_due,
+        status = EXCLUDED.status,
+        payment_mode = EXCLUDED.payment_mode,
+        notes = EXCLUDED.notes,
+        terms = EXCLUDED.terms,
+        transport_details = EXCLUDED.transport_details,
+        updated_at = NOW()
+      RETURNING *`,
+      [
+        b.id || null,
+        orgId,
+        b.doc_type || 'sales_invoice',
+        b.document_number || '',
+        b.reference_number || '',
+        b.original_invoice_number || '',
+        b.party_type || 'customer',
+        b.party_id || null,
+        b.party_name || '',
+        b.party_gstin || '',
+        JSON.stringify(b.party_snapshot || {}),
+        b.billing_address || '',
+        b.billing_pincode || '',
+        b.place_of_supply || '',
+        b.doc_date || null,
+        b.due_date || null,
+        b.payment_terms || '',
+        b.default_tax_type || 'exclusive',
+        Number(b.subtotal || 0),
+        Number(b.discount_total || 0),
+        Number(b.taxable_total || 0),
+        Number(b.cgst_total || 0),
+        Number(b.sgst_total || 0),
+        Number(b.igst_total || 0),
+        Number(b.tax_total || 0),
+        Number(b.round_off || 0),
+        Number(b.grand_total || 0),
+        Number(b.paid_amount || 0),
+        Number(b.balance_due || 0),
+        b.status || 'unpaid',
+        b.payment_mode || '',
+        b.notes || '',
+        b.terms || '',
+        JSON.stringify(b.transport_details || {}),
+        req.user?.id || null,
+      ]
+    );
+    const savedDoc = docRes.rows[0];
+    await client.query('DELETE FROM document_items WHERE document_id = $1', [savedDoc.id]);
+
+    for (const it of items) {
+      await client.query(
+        `INSERT INTO document_items (
+          document_id, org_id, organization_id, product_id, product_name, hsn,
+          quantity, unit, rate, tax_type, discount_percent, discount_amount,
+          tax_rate, taxable_amount, cgst_amount, sgst_amount, igst_amount, line_total
+        ) VALUES ($1, $2, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
+        [
+          savedDoc.id,
+          orgId,
+          it.product_id || null,
+          it.product_name || '',
+          it.hsn || '',
+          Number(it.quantity || 1),
+          it.unit || 'PCS',
+          Number(it.rate || 0),
+          it.tax_type || 'exclusive',
+          Number(it.discount_percent || 0),
+          Number(it.discount_amount || 0),
+          Number(it.tax_rate || 0),
+          Number(it.taxable_amount || 0),
+          Number(it.cgst_amount || 0),
+          Number(it.sgst_amount || 0),
+          Number(it.igst_amount || 0),
+          Number(it.line_total || 0),
+        ]
+      );
+    }
+
+    await client.query('COMMIT');
+    return res.status(201).json(savedDoc);
+  } catch (err) {
+    await client.query('ROLLBACK');
+    return res.status(500).json({ error: err.message });
+  } finally {
+    client.release();
+  }
+});
+
+router.post('/documents/next-number', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.body.org_id || req.body.organization_id;
+    const docType = req.body.doc_type || 'sales_invoice';
+    if (!orgId) return res.status(400).json({ error: 'Organization ID is required' });
+    const seqRes = await pool.query(
+      `INSERT INTO invoice_sequences (org_id, organization_id, doc_type, prefix, next_number)
+       VALUES ($1, $1, $2, UPPER(LEFT($2, 3)) || '-', 1)
+       ON CONFLICT (org_id, doc_type)
+       DO UPDATE SET next_number = invoice_sequences.next_number + 1, updated_at = NOW()
+       RETURNING prefix, next_number`,
+      [orgId, docType]
+    );
+    const row = seqRes.rows[0];
+    const num = `${row.prefix}${String(row.next_number).padStart(4, '0')}`;
+    return res.json({ documentNumber: num, number: num });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/documents/eway-sync', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.body.org_id || req.body.organization_id;
+    const { invoice_id, reference_number, billing_pincode, transport_details } = req.body || {};
+    if (!orgId || !invoice_id) return res.status(400).json({ error: 'org_id and invoice_id required' });
+    const result = await pool.query(
+      `UPDATE documents
+       SET reference_number = $1,
+           billing_pincode = $2,
+           transport_details = $3::jsonb,
+           updated_at = NOW()
+       WHERE id = $4 AND (org_id = $5 OR organization_id = $5)
+       RETURNING *`,
+      [reference_number || '', billing_pincode || '', JSON.stringify(transport_details || {}), invoice_id, orgId]
+    );
+    return res.json(result.rows[0] || { success: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/documents/:id', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.query.org_id || req.query.organization_id;
+    await pool.query('DELETE FROM documents WHERE id = $1 AND (org_id = $2 OR organization_id = $2)', [req.params.id, orgId]);
+    return res.json({ success: true, id: req.params.id });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 module.exports = router;

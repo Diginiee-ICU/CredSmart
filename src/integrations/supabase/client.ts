@@ -79,9 +79,12 @@ class QueryBuilder {
     return this;
   }
 
-  upsert(values: any, _options?: any) {
+  upsert(values: any, options?: { onConflict?: string }) {
     this.method = "POST";
     this.bodyData = values;
+    if (options?.onConflict) {
+      this.queryParams.set("on_conflict", options.onConflict);
+    }
     return this;
   }
 
@@ -196,6 +199,8 @@ class QueryBuilder {
     return this.execute().then(onfulfilled, onrejected);
   }
 }
+
+export const isSupabaseConfigured = true;
 
 export const supabase = {
   from: (table: string) => new QueryBuilder(table),

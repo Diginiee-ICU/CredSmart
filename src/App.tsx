@@ -57,6 +57,9 @@ const Expenses = React.lazy(() => import("@/pages/Expenses"));
 const CashAndBank = React.lazy(() => import("@/pages/CashAndBank"));
 const EInvoicing = React.lazy(() => import("@/pages/EInvoicing"));
 const EwayBillDashboard = React.lazy(() => import("@/pages/EwayBillDashboard"));
+const EwayBillHub = React.lazy(() => import("@/pages/EwayBillHub"));
+const CreateSalesInvoice = React.lazy(() => import("@/pages/CreateSalesInvoice"));
+const NetworkHub = React.lazy(() => import("@/pages/NetworkHub"));
 const AutomatedBills = React.lazy(() => import("@/pages/AutomatedBills"));
 const BarcodeGenerator = React.lazy(() => import("@/pages/BarcodeGenerator"));
 const Landing = React.lazy(() => import("@/pages/Landing"));
@@ -314,15 +317,22 @@ const App = () => (
                           <Route path={ROUTE_PATHS.godown} element={<Godown />} />
                           <Route path={ROUTE_PATHS.customers} element={<Customers />} />
                           <Route path={ROUTE_PATHS.customerLedger} element={<CustomerLedger />} />
+                          <Route path={ROUTE_PATHS.partyLedger} element={<CustomerLedger />} />
                           <Route path={ROUTE_PATHS.tallyImport} element={<TallyImport />} />
                           <Route path={ROUTE_PATHS.sales} element={<Sales />} />
+                          <Route path={ROUTE_PATHS.salesCreate} element={<CreateSalesInvoice mode="sales" />} />
+                          <Route path={ROUTE_PATHS.quotationsCreate} element={<CreateSalesInvoice mode="quotation" />} />
+                          <Route path={ROUTE_PATHS.deliveryChallansCreate} element={<CreateSalesInvoice mode="delivery_challan" />} />
+                          <Route path={ROUTE_PATHS.proformaCreate} element={<CreateSalesInvoice mode="proforma_invoice" />} />
                           <Route path={ROUTE_PATHS.salesHistory} element={<Sales />} />
-                          <Route path={ROUTE_PATHS.ewayBill} element={<EwayBillDashboard />} />
+                          <Route path={ROUTE_PATHS.network} element={<NetworkHub />} />
+                          <Route path={ROUTE_PATHS.ewayBill} element={<EwayBillHub />} />
 
                           {/* Restricted to Managers & Owners & Super Admin */}
                           <Route element={<RoleProtectedRoute allowedRoles={MANAGER_ROLES} />}>
                             <Route path={ROUTE_PATHS.dashboard} element={<Dashboard />} />
                             <Route path={ROUTE_PATHS.purchases} element={<Purchases />} />
+                            <Route path={ROUTE_PATHS.purchasesCreate} element={<CreateSalesInvoice mode="purchase" />} />
                             <Route path={ROUTE_PATHS.discovery} element={<VendorDiscovery />} />
                             <Route path={ROUTE_PATHS.suppliers} element={<Suppliers />} />
                             <Route path={ROUTE_PATHS.purchaseReturns} element={<PurchaseReturns />} />
@@ -362,8 +372,14 @@ const App = () => (
                       <Route path="/pos" element={<LegacyRedirect to="/billing/pos" />} />
                       <Route path="/checkout" element={<LegacyRedirect to="/billing/pos" />} />
                       <Route path="/sales" element={<LegacyRedirect to="/billing/sales" />} />
+                      <Route path="/sales/create" element={<LegacyRedirect to="/billing/sales/create" />} />
+                      <Route path="/quotations/create" element={<LegacyRedirect to="/billing/quotations/create" />} />
+                      <Route path="/delivery-challans/create" element={<LegacyRedirect to="/billing/delivery-challans/create" />} />
+                      <Route path="/proforma/create" element={<LegacyRedirect to="/billing/proforma/create" />} />
                       <Route path="/sales-history" element={<LegacyRedirect to="/billing/sales-history" />} />
                       <Route path="/purchases" element={<LegacyRedirect to="/billing/purchases" />} />
+                      <Route path="/purchases/create" element={<LegacyRedirect to="/billing/purchases/create" />} />
+                      <Route path="/network" element={<LegacyRedirect to="/billing/network" />} />
                       <Route path="/purchase-returns" element={<LegacyRedirect to="/billing/purchase-returns" />} />
                       <Route path="/discovery" element={<LegacyRedirect to="/billing/discovery" />} />
                       <Route path="/items" element={<LegacyRedirect to="/billing/items" />} />
@@ -371,6 +387,7 @@ const App = () => (
                       <Route path="/godown" element={<LegacyRedirect to="/billing/godown" />} />
                       <Route path="/barcode" element={<LegacyRedirect to="/billing/barcode" />} />
                       <Route path="/parties" element={<LegacyRedirect to="/billing/parties" />} />
+                      <Route path="/parties/:partyType/:partyId" element={<LegacyRedirect to="/billing/parties/:partyType/:partyId" />} />
                       <Route path="/customers" element={<LegacyRedirect to="/billing/customers" />} />
                       <Route path="/customers/:id/ledger" element={<LegacyRedirect to="/billing/customers/:id/ledger" />} />
                       <Route path="/suppliers" element={<LegacyRedirect to="/billing/suppliers" />} />

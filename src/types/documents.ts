@@ -1,3 +1,5 @@
+import type { EwayTransMode, EwayVehicleType } from "@/types/ewayBill";
+
 export type SalesDocumentType =
   | "sales_invoice"
   | "quotation"
@@ -13,6 +15,8 @@ export type PurchaseDocumentType =
   | "purchase_return"
   | "debit_note"
   | "purchase_order";
+
+export type DocumentType = SalesDocumentType | PurchaseDocumentType;
 
 export type DocumentStatus =
   | "paid"
@@ -30,6 +34,7 @@ export interface DocumentLineItem {
   productId?: string;
   productName: string;
   barcode?: string;
+  sku?: string;
   hsn?: string;
   batchNumber?: string;
   expiryDate?: string;
@@ -70,6 +75,7 @@ export interface BusinessDocument {
   returnReason?: string;
   returnAction?: "return_to_stock" | "scrap_damaged";
   settlementMode?: "store_credit" | "cash_refund" | "upi_refund" | "bank_refund" | "unsettled";
+  partyType?: "customer" | "supplier";
   partyId?: string;
   partyName: string;
   partyPhone?: string;
@@ -104,8 +110,16 @@ export interface BusinessDocument {
   transportDetails?: {
     vehicleNumber?: string;
     transporterName?: string;
+    transporterId?: string;
     lrNumber?: string;
     dispatchDate?: string;
+    transMode?: EwayTransMode;
+    distanceKm?: number;
+    vehicleType?: EwayVehicleType;
+    fromPincode?: string;
+    toPincode?: string;
+    ewayBillNo?: string;
+    consolidatedEwayBillNo?: string;
   };
   custom_fields?: Record<string, unknown>;
   created_at: string;

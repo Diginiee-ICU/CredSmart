@@ -42,6 +42,7 @@ import { useOrganization } from "@/hooks/useOrganization";
 import { useAuth } from "@/hooks/useAuth";
 import { CreatePartyModal } from "@/components/parties/CreatePartyModal";
 import { SharedLedgerModal } from "@/components/parties/SharedLedgerModal";
+import { DeleteConfirmDialog } from "@/components/common/DeleteConfirmDialog";
 import { PartyReportsModal } from "@/components/parties/PartyReportsModal";
 import { PartySettingsModal } from "@/components/parties/PartySettingsModal";
 import { PartyExcelUploadModal } from "@/components/parties/PartyExcelUploadModal";
@@ -147,6 +148,8 @@ export default function Parties() {
   const [auditResult, setAuditResult] = useState<OrganizationReconciliationAudit | null>(null);
   const [isAuditing, setIsAuditing] = useState(false);
   const [rawCreditTransactions, setRawCreditTransactions] = useState<CreditTransactionRecord[]>([]);
+  const [partyToDelete, setPartyToDelete] = useState<Party | null>(null);
+  const [deletingParty, setDeletingParty] = useState(false);
 
   // Fetch Parties from Supabase (customers + suppliers + credit balances)
   const fetchParties = useCallback(async () => {
@@ -553,23 +556,32 @@ export default function Parties() {
   };
 
   // Delete Party
-  const handleDeleteParty = async (party: Party) => {
-    if (!confirm(`Are you sure you want to delete party "${party.name}"?`)) return;
+  const handleDeleteParty = (party: Party) => {
+    setPartyToDelete(party);
+  };
 
+  const confirmDeleteParty = async () => {
+    if (!partyToDelete) return;
+    const party = partyToDelete;
     if (!orgId) {
       setParties((prev) => prev.filter((p) => p.id !== party.id));
+      setPartyToDelete(null);
       toast.success("Party deleted.");
       return;
     }
 
+    setDeletingParty(true);
     try {
       const targetTable = party.partyType === "supplier" ? "suppliers" : "customers";
       await partiesApi.deletePartyRecord(targetTable, party.id, orgId);
       toast.success("Party deleted successfully.");
+      setPartyToDelete(null);
       fetchParties();
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : typeof err === "string" ? err : "Failed to delete party.";
       toast.error(message);
+    } finally {
+      setDeletingParty(false);
     }
   };
 
@@ -1388,12 +1400,8 @@ setSortDirection("asc");
                         <div className="flex items-center gap-1.5">
                           <h4
                             onClick={() => {
-                              if (party.partyType === "customer") {
-                                navigate(`/customers/${party.id}/ledger`);
-                              } else {
-                                setSharedLedgerSelectedParty(party);
-                                setShowSharedLedgerModal(true);
-                              }
+                              const ledgerType = party.partyType === "supplier" ? "supplier" : "customer";
+                              navigate(`/billing/parties/${ledgerType}/${party.id}`);
                             }}
                             className="font-bold text-sm sm:text-base text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer transition-colors truncate"
                           >
@@ -1487,16 +1495,20 @@ setSortDirection("asc");
                     </div>
 
                     <div className="flex items-center gap-1">
-                      {isCustomer && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => navigate(`/customers/${party.id}/ledger`)}
-                          className="min-h-[44px] h-11 px-3 flex items-center text-[11px] font-semibold rounded-lg border-slate-200/80 dark:border-slate-700"
-                        >
-                          Ledger
-                        </Button>
-                      )}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          if (party.partyType === "supplier") {
+                            navigate(`/billing/parties/supplier/${party.id}`);
+                          } else {
+                            navigate(`/customers/${party.id}/ledger`);
+                          }
+                        }}
+                        className="min-h-[44px] h-11 px-3 flex items-center text-[11px] font-semibold rounded-lg border-slate-200/80 dark:border-slate-700"
+                      >
+                        Ledger
+                      </Button>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button variant="ghost" size="sm" className="min-w-[44px] min-h-[44px] w-11 h-11 p-0 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xs active:scale-95 transition-all cursor-pointer">
@@ -1691,14 +1703,11 @@ setSortDirection("asc");
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
                               <span
-                                onClick={() => {
-                                  if (party.partyType === "customer") {
-                                    navigate(`/customers/${party.id}/ledger`);
-                                  } else {
-                                    setSharedLedgerSelectedParty(party);
-                                    setShowSharedLedgerModal(true);
-                                  }
-                                }}
+                                onClick={() =>
+                                  navigate(
+                                    `/billing/parties/${party.partyType === "supplier" ? "supplier" : "customer"}/${party.id}`
+                                  )
+                                }
                                 className="font-bold text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer transition-colors truncate"
                               >
                                 {party.name}
@@ -1846,15 +1855,17 @@ setSortDirection("asc");
                               SharedLedger Portal
                             </DropdownMenuItem>
 
-                            {party.partyType === "customer" && (
-                              <DropdownMenuItem
-                                onClick={() => navigate(`/customers/${party.id}/ledger`)}
-                                className="text-xs cursor-pointer"
-                              >
-                                <FileText className="w-3.5 h-3.5 mr-2 text-slate-500" />
-                                View Full Ledger
-                              </DropdownMenuItem>
-                            )}
+                            <DropdownMenuItem
+                              onClick={() =>
+                                navigate(
+                                  `/billing/parties/${party.partyType === "supplier" ? "supplier" : "customer"}/${party.id}`
+                                )
+                              }
+                              className="text-xs cursor-pointer"
+                            >
+                              <FileText className="w-3.5 h-3.5 mr-2 text-slate-500" />
+                              View Full Ledger
+                            </DropdownMenuItem>
 
                             <DropdownMenuItem
                               onClick={() => {
@@ -1979,6 +1990,15 @@ setSortDirection("asc");
         }}
         onSave={handleSaveParty}
         initialData={editingParty}
+      />
+
+      <DeleteConfirmDialog
+        open={Boolean(partyToDelete)}
+        onOpenChange={(open) => !open && setPartyToDelete(null)}
+        title={`Delete ${partyToDelete?.partyType === "supplier" ? "Supplier" : "Customer"}?`}
+        description={`Are you sure you want to remove "${partyToDelete?.name || ""}"? Any linked invoices will be preserved cleanly.`}
+        onConfirm={confirmDeleteParty}
+        loading={deletingParty}
       />
 
       {/* 2. SharedLedger Portal Modal */}

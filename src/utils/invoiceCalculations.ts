@@ -17,11 +17,28 @@ export interface InvoiceCalculationInput {
   defaultTaxType?: "exclusive" | "inclusive";
   overallDiscountType: "flat" | "percent";
   overallDiscountValue: number;
+  discountTiming?: "before_tax" | "after_tax";
   showAdditionalCharges?: boolean;
   additionalChargesAmount?: number;
   autoRoundOff: boolean;
   manualRoundOff: number;
   isInterState: boolean;
+}
+
+export function extractStateCode(gstinOrPlace?: string | null): string {
+  const clean = (gstinOrPlace || "").trim();
+  const match = clean.match(/^(\d{2})/);
+  return match ? match[1] : "";
+}
+
+export function isInterStateSupply(
+  sellerStateCodeOrGstin?: string | null,
+  buyerGstinOrPlace?: string | null
+): boolean {
+  const sellerCode = extractStateCode(sellerStateCodeOrGstin) || "27";
+  const buyerCode = extractStateCode(buyerGstinOrPlace);
+  if (!buyerCode) return false;
+  return sellerCode !== buyerCode;
 }
 
 export function calculateInvoiceBreakdown(input: InvoiceCalculationInput) {
@@ -93,11 +110,16 @@ export function calculateInvoiceBreakdown(input: InvoiceCalculationInput) {
   }, 0);
 
   const taxableBase = recalculatedItems.reduce((acc, item) => acc + Number(item.taxableAmount || 0), 0);
-  const overallDiscount = input.overallDiscountType === "percent"
-    ? (taxableBase * (Number(input.overallDiscountValue) || 0)) / 100
-    : Number(input.overallDiscountValue) || 0;
+  const discountTiming = input.discountTiming || "before_tax";
+  const rawOverallDiscountInput = Number(input.overallDiscountValue) || 0;
+  const beforeTaxDiscount =
+    discountTiming === "before_tax"
+      ? input.overallDiscountType === "percent"
+        ? (taxableBase * rawOverallDiscountInput) / 100
+        : rawOverallDiscountInput
+      : 0;
 
-  const finalTaxable = Math.max(0, taxableBase - overallDiscount);
+  const finalTaxable = Math.max(0, taxableBase - beforeTaxDiscount);
   const weightedItems = recalculatedItems.map((item) => {
     const itemTaxableValue = Number(item.taxableAmount || 0);
     const share = taxableBase > 0 ? (itemTaxableValue / taxableBase) : 0;
@@ -132,8 +154,16 @@ export function calculateInvoiceBreakdown(input: InvoiceCalculationInput) {
   const igstTotal = weightedItems.reduce((acc, item) => acc + Number(item.igstAmount || 0), 0);
   const taxTotal = cgstTotal + sgstTotal + igstTotal;
   const additionalCharges = input.showAdditionalCharges ? Number(input.additionalChargesAmount) || 0 : 0;
+  const preRoundAfterTaxTotal = discountedTaxableTotal + taxTotal + additionalCharges;
+  const afterTaxDiscount =
+    discountTiming === "after_tax"
+      ? input.overallDiscountType === "percent"
+        ? (preRoundAfterTaxTotal * rawOverallDiscountInput) / 100
+        : rawOverallDiscountInput
+      : 0;
+  const overallDiscount = discountTiming === "after_tax" ? afterTaxDiscount : beforeTaxDiscount;
   const totalDiscount = itemDiscounts + overallDiscount;
-  const unroundedGrand = discountedTaxableTotal + taxTotal + additionalCharges;
+  const unroundedGrand = Math.max(0, preRoundAfterTaxTotal - afterTaxDiscount);
 
   let roundedGrand = unroundedGrand;
   let roundOff = 0;
@@ -152,6 +182,7 @@ export function calculateInvoiceBreakdown(input: InvoiceCalculationInput) {
       totalQty: weightedItems.reduce((acc, item) => acc + (Number(item.quantity) || 0), 0),
       rawSubtotal: Number(rawSubtotal.toFixed(2)),
       itemDiscounts: Number(itemDiscounts.toFixed(2)),
+      overallDiscount: Number(overallDiscount.toFixed(2)),
       totalDiscount: Number(totalDiscount.toFixed(2)),
       taxableTotal: Number(discountedTaxableTotal.toFixed(2)),
       cgstTotal: Number(cgstTotal.toFixed(2)),

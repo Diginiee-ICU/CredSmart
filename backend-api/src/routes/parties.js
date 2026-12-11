@@ -288,13 +288,17 @@ router.put('/customers/:id', async (req, res) => {
   }
 });
 
-// DELETE /api/customers/:id
+// DELETE /api/customers/:id (FK-safe soft delete fallback)
 router.delete('/customers/:id', async (req, res) => {
+  const orgId = req.orgId || req.query.org_id || req.query.organization_id;
   try {
-    const orgId = req.orgId || req.query.org_id || req.query.organization_id;
     await pool.query('DELETE FROM customers WHERE id = $1 AND (org_id = $2 OR organization_id = $2)', [req.params.id, orgId]);
-    return res.json({ success: true, id: req.params.id });
+    return res.json({ success: true, id: req.params.id, softDeleted: false });
   } catch (err) {
+    if (err.code === '23503') {
+      await pool.query('UPDATE customers SET is_active = false, updated_at = NOW() WHERE id = $1 AND (org_id = $2 OR organization_id = $2)', [req.params.id, orgId]);
+      return res.json({ success: true, id: req.params.id, softDeleted: true });
+    }
     return res.status(500).json({ error: err.message });
   }
 });
@@ -581,13 +585,17 @@ router.put('/suppliers/:id', async (req, res) => {
   }
 });
 
-// DELETE /api/suppliers/:id
+// DELETE /api/suppliers/:id (FK-safe soft delete fallback)
 router.delete('/suppliers/:id', async (req, res) => {
+  const orgId = req.orgId || req.query.org_id || req.query.organization_id;
   try {
-    const orgId = req.orgId || req.query.org_id || req.query.organization_id;
     await pool.query('DELETE FROM suppliers WHERE id = $1 AND (org_id = $2 OR organization_id = $2)', [req.params.id, orgId]);
-    return res.json({ success: true, id: req.params.id });
+    return res.json({ success: true, id: req.params.id, softDeleted: false });
   } catch (err) {
+    if (err.code === '23503') {
+      await pool.query('UPDATE suppliers SET is_active = false, updated_at = NOW() WHERE id = $1 AND (org_id = $2 OR organization_id = $2)', [req.params.id, orgId]);
+      return res.json({ success: true, id: req.params.id, softDeleted: true });
+    }
     return res.status(500).json({ error: err.message });
   }
 });
@@ -669,6 +677,7 @@ router.post('/credit-transactions', async (req, res) => {
       party_id,
       type = 'credit',
       amount = 0,
+      payment_mode = 'Cash',
       description = 'Opening balance',
       reference_id = '',
       reference_type = '',
@@ -676,14 +685,53 @@ router.post('/credit-transactions', async (req, res) => {
 
     const result = await pool.query(
       `INSERT INTO credit_transactions (
-        org_id, organization_id, party_type, party_id, type, amount, description, reference_id, reference_type, created_by
-      ) VALUES ($1, $1, $2, $3, $4, $5, $6, $7, $8, $9)
+        org_id, organization_id, party_type, party_id, type, amount, payment_mode, description, reference_id, reference_type, created_by
+      ) VALUES ($1, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
       RETURNING *`,
-      [orgId, party_type, party_id, type, amount, description, reference_id, reference_type, req.user?.id || null]
+      [orgId, party_type, party_id, type, amount, payment_mode, description, reference_id, reference_type, req.user?.id || null]
     );
     return res.status(201).json(result.rows[0]);
   } catch (err) {
     console.error('Create credit transaction error:', err);
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/credit-transactions/bulk', async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const orgId = req.orgId || req.body.org_id || req.body.organization_id;
+    const rows = Array.isArray(req.body.transactions) ? req.body.transactions : (Array.isArray(req.body) ? req.body : []);
+    await client.query('BEGIN');
+    const inserted = [];
+    for (const r of rows) {
+      const resTx = await client.query(
+        `INSERT INTO credit_transactions (
+          org_id, organization_id, party_type, party_id, type, amount, payment_mode, description, reference_id, reference_type, created_by
+        ) VALUES ($1, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+        [orgId, r.party_type || 'customer', r.party_id, r.type || 'credit', Number(r.amount || 0), r.payment_mode || 'Cash', r.description || '', r.reference_id || '', r.reference_type || '', req.user?.id || null]
+      );
+      inserted.push(resTx.rows[0]);
+    }
+    await client.query('COMMIT');
+    return res.status(201).json({ count: inserted.length, transactions: inserted });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    return res.status(500).json({ error: err.message });
+  } finally {
+    client.release();
+  }
+});
+
+router.delete('/credit-transactions/reference/:refId', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.query.org_id || req.query.organization_id;
+    await pool.query(
+      'DELETE FROM credit_transactions WHERE reference_id = $1 AND (org_id = $2 OR organization_id = $2)',
+      [req.params.refId, orgId]
+    );
+    return res.json({ success: true });
+  } catch (err) {
     return res.status(500).json({ error: err.message });
   }
 });
@@ -713,6 +761,29 @@ router.post('/bank-accounts', async (req, res) => {
       [orgId, name, type, account_number, bank_name, ifsc, opening_balance, is_default]
     );
     return res.status(201).json(result.rows[0]);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/bank-accounts/:id', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.body.org_id || req.body.organization_id;
+    const updates = { ...req.body };
+    delete updates.id;
+    delete updates.created_at;
+    delete updates.org_id;
+    delete updates.organization_id;
+    const fields = Object.keys(updates).filter(k => /^[a-zA-Z0-9_]+$/.test(k));
+    if (fields.length === 0) return res.status(400).json({ error: 'No fields to update' });
+    const setClauses = fields.map((f, i) => `"${f}" = $${i + 3}`).join(', ');
+    const values = fields.map(f => updates[f]);
+    const result = await pool.query(
+      `UPDATE bank_accounts SET ${setClauses} WHERE id = $1 AND (org_id = $2 OR organization_id = $2) RETURNING *`,
+      [req.params.id, orgId, ...values]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ error: 'Bank account not found' });
+    return res.json(result.rows[0]);
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }

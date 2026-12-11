@@ -46,3 +46,27 @@ export function searchHSNCodes(query: string): HSNRecord[] {
       item.category.toLowerCase().includes(q)
   );
 }
+
+export const COMMON_SAC_CODES: HSNRecord[] = [
+  { code: "995411", description: "Construction & installation services of industrial/commercial structures", category: "Construction & Installation", gstRate: 18 },
+  { code: "998719", description: "Maintenance and repair services of fabricated metal products & equipment", category: "Repair & Maintenance", gstRate: 18 },
+  { code: "998713", description: "Maintenance and repair of computers, mobile phones & electronic equipment", category: "Repair & Maintenance", gstRate: 18 },
+  { code: "996511", description: "Road transport services of goods & freight", category: "Transport & Logistics", gstRate: 5 },
+  { code: "996791", description: "Freight forwarding, loading, unloading & logistics handling services", category: "Transport & Logistics", gstRate: 18 },
+  { code: "998314", description: "IT design, software development & technical consulting services", category: "IT & Consulting", gstRate: 18 },
+  { code: "998221", description: "Accounting, auditing, bookkeeping & GST tax consultancy services", category: "Professional Services", gstRate: 18 },
+  { code: "998599", description: "Other support & business services not elsewhere classified", category: "Business Services", gstRate: 18 },
+  { code: "997212", description: "Rental or leasing services involving commercial/industrial property", category: "Rental & Leasing", gstRate: 18 },
+  { code: "997319", description: "Leasing or rental of machinery, scaffolding & equipment", category: "Rental & Leasing", gstRate: 18 },
+];
+
+export function searchSACCodes(query: string): HSNRecord[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return COMMON_SAC_CODES;
+  return COMMON_SAC_CODES.filter(
+    (item) =>
+      item.code.toLowerCase().includes(q) ||
+      item.description.toLowerCase().includes(q) ||
+      item.category.toLowerCase().includes(q)
+  );
+}

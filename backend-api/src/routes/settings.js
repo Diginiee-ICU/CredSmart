@@ -924,4 +924,49 @@ router.delete('/locations/:id', async (req, res) => {
   }
 });
 
+// ==================== STORE SETTINGS KEY-VALUE ====================
+
+router.get('/store-settings', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.query.org_id || req.query.organization_id;
+    const settingKey = req.query.setting_key;
+    if (!orgId) return res.json(settingKey ? { setting_value: null } : []);
+    if (settingKey) {
+      const result = await pool.query(
+        'SELECT setting_key, setting_value, updated_at FROM store_settings WHERE (org_id = $1 OR organization_id = $1) AND setting_key = $2 LIMIT 1',
+        [orgId, settingKey]
+      );
+      return res.json(result.rows[0] || { setting_value: null });
+    }
+    const result = await pool.query(
+      'SELECT setting_key, setting_value, updated_at FROM store_settings WHERE (org_id = $1 OR organization_id = $1)',
+      [orgId]
+    );
+    return res.json(result.rows);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/store-settings', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.body.org_id || req.body.organization_id;
+    const { setting_key, setting_value } = req.body || {};
+    if (!orgId || !setting_key) {
+      return res.status(400).json({ error: 'org_id and setting_key are required' });
+    }
+    const result = await pool.query(
+      `INSERT INTO store_settings (org_id, organization_id, setting_key, setting_value, updated_at)
+       VALUES ($1, $1, $2, $3::jsonb, NOW())
+       ON CONFLICT (org_id, setting_key)
+       DO UPDATE SET setting_value = EXCLUDED.setting_value, updated_at = NOW()
+       RETURNING *`,
+      [orgId, setting_key, JSON.stringify(setting_value ?? {})]
+    );
+    return res.status(201).json(result.rows[0]);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 module.exports = router;
