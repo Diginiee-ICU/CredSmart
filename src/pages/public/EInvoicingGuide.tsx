@@ -34,12 +34,12 @@ export default function EInvoicingGuide() {
         name: "CredSmart by CredAlert",
         logo: {
           "@type": "ImageObject",
-          url: "https://pos.credalert.bussiness/favicon.png",
+          url: "https://credsmart.online/favicon.png",
         },
       },
       datePublished: "2026-01-01",
       dateModified: "2026-08-30",
-      mainEntityOfPage: "https://pos.credalert.bussiness/e-invoicing-guide",
+      mainEntityOfPage: "https://credsmart.online/e-invoicing-guide",
     },
   ];
 
@@ -58,7 +58,7 @@ export default function EInvoicingGuide() {
         title="e-Invoicing Guide 2026 — IRN, Thresholds & GSTN Rules | CredSmart"
         description="Learn all about GST e-Invoicing in India: ₹5 Cr turnover threshold rules, Invoice Reference Number (IRN), Signed QR code generation, and 1-click B2B tax compliance."
         keywords="e invoicing guide India, GST e-invoice rules, IRN generation software, e invoice turnover threshold 2026, free e invoicing software India"
-        canonicalUrl="https://pos.credalert.bussiness/e-invoicing-guide"
+        canonicalUrl="https://credsmart.online/e-invoicing-guide"
         ogType="article"
         breadcrumbs={[
           { name: "Home", url: "/" },

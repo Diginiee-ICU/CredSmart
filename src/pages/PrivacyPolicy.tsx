@@ -12,7 +12,7 @@ export default function PrivacyPolicy() {
     "@type": "WebPage",
     name: "Privacy Policy — CredSmart by CredAlert",
     description: "CredSmart privacy policy, data protection rules, and DPDP Act 2023 compliance.",
-    url: "https://pos.credalert.bussiness/privacy-policy",
+    url: "https://credsmart.online/privacy-policy",
   };
 
   return (
@@ -21,7 +21,7 @@ export default function PrivacyPolicy() {
         title="Privacy Policy — Data Protection & DPDP 2023 | CredSmart by CredAlert"
         description="Read CredSmart's Privacy Policy. Learn how we safeguard your GST billing, customer ledgers, and inventory records under Indian data protection laws."
         keywords="CredSmart privacy policy, DPDP Act compliance, data security billing app, GST invoice data privacy"
-        canonicalUrl="https://pos.credalert.bussiness/privacy-policy"
+        canonicalUrl="https://credsmart.online/privacy-policy"
         breadcrumbs={[
           { name: "Home", url: "/" },
           { name: "Privacy Policy", url: "/privacy-policy" },
@@ -79,7 +79,7 @@ export default function PrivacyPolicy() {
               </p>
               <ul className="list-disc pl-5 space-y-1.5 text-slate-600">
                 <li>Send an email to <a href="mailto:support@credalert.business" className="text-blue-600 font-semibold hover:underline">support@credalert.business</a> with the subject <strong>"Account Deletion Request"</strong> from your registered login email.</li>
-                <li>Alternatively, submit an online request via our portal at <a href="https://pos.credalert.business/contact" className="text-blue-600 font-semibold hover:underline">pos.credalert.business/contact</a>.</li>
+                <li>Alternatively, submit an online request via our portal at <a href="https://credsmart.online/contact" className="text-blue-600 font-semibold hover:underline">credsmart.online/contact</a>.</li>
                 <li>Upon identity verification, your organization data, credentials, and stored records will be permanently purged within 30 business days in compliance with DPDP Act 2023.</li>
               </ul>
             </section>

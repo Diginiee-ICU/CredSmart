@@ -14,8 +14,8 @@ if (signingPropsFile.exists()) {
         signingProps[key] = value
     }
 }
-def releaseVersionCode = (project.findProperty("VERSION_CODE") ?: "25").toInteger()
-def releaseVersionName = project.findProperty("VERSION_NAME") ?: "1.2.3"
+def releaseVersionCode = (project.findProperty("VERSION_CODE") ?: "26").toInteger()
+def releaseVersionName = project.findProperty("VERSION_NAME") ?: "1.2.4"
 
 android {
     namespace = "com.credsmart.pos"

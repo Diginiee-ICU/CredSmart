@@ -89,7 +89,7 @@ export default function CompareVyapar() {
         title="CredSmart vs Vyapar & myBillBook — 100% Free Alternative | CredSmart by CredAlert"
         description="Looking for the best free alternative to Vyapar or myBillBook? Compare CredSmart features, pricing, cloud sync, barcode printing, and multi-branch management."
         keywords="Vyapar alternative free, myBillBook alternative free, CredSmart vs Vyapar, CredSmart vs myBillBook, best billing software India, free GST invoice app comparison"
-        canonicalUrl="https://pos.credalert.bussiness/compare-vyapar"
+        canonicalUrl="https://credsmart.online/compare-vyapar"
         breadcrumbs={[
           { name: "Home", url: "/" },
           { name: "Compare Vyapar", url: "/compare-vyapar" },

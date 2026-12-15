@@ -158,7 +158,7 @@ export default function EInvoicing() {
         taxAmount: tax,
         status: "active",
         ewayBillNo: eway,
-        qrCodeUrl: `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=IRN:${pseudoIrn}|Seller:${gstin}|Buyer:${buyerGstin}|Amount:${total}`,
+        qrCodeUrl: `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(`IRN:${pseudoIrn}|Seller:${gstin}|Buyer:${buyerGstin}|Amount:${total}`)}`,
       };
 
       const updated = [newRecord, ...eInvoices];

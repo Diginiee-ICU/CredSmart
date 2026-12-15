@@ -50,7 +50,7 @@ export default function StorefrontManager() {
     );
   }
 
-  const baseUrl = typeof window !== "undefined" ? window.location.origin : "https://pos.credalert.bussiness";
+  const baseUrl = typeof window !== "undefined" ? window.location.origin : "https://credsmart.online";
   const storeUrl = `${baseUrl}/store/${settings.slug}`;
   const pendingOrdersCount = orders.filter((o) => o.status === "pending").length;
 

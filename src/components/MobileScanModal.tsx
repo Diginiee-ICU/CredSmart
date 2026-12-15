@@ -13,7 +13,7 @@ interface MobileScanModalProps {
 
 export function MobileScanModal({ open, onOpenChange, onFileUploaded }: MobileScanModalProps) {
   const [copied, setCopied] = useState(false);
-  const currentUrl = typeof window !== "undefined" ? window.location.href : "https://app.credsmart.in";
+  const currentUrl = typeof window !== "undefined" ? window.location.href : "https://credsmart.online";
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(currentUrl);

@@ -65,8 +65,8 @@ const structuredDataSchemas = [
     "@context": "https://schema.org",
     "@type": "Organization",
     name: "CredSmart by CredAlert",
-    url: "https://pos.credalert.bussiness",
-    logo: "https://pos.credalert.bussiness/favicon.png",
+    url: "https://credsmart.online",
+    logo: "https://credsmart.online/favicon.png",
     description: "India's free GST billing, POS software, and business management platform by CredAlert.",
     sameAs: ["https://www.credalert.business"],
   },
@@ -74,12 +74,12 @@ const structuredDataSchemas = [
     "@context": "https://schema.org",
     "@type": "WebSite",
     name: "CredSmart",
-    url: "https://pos.credalert.bussiness",
+    url: "https://credsmart.online",
     potentialAction: {
       "@type": "SearchAction",
       target: {
         "@type": "EntryPoint",
-        urlTemplate: "https://pos.credalert.bussiness/discovery?q={search_term_string}",
+        urlTemplate: "https://credsmart.online/discovery?q={search_term_string}",
       },
       "query-input": "required name=search_term_string",
     },
@@ -691,7 +691,7 @@ export default function Landing() {
         title={isWhiteLabeled ? `${brandName} — ${brand.brand_tagline || "GST Billing, POS & Business Software"}` : "CredSmart by CredAlert — Free GST Billing, POS & Business Software"}
         description={isWhiteLabeled && brand.meta_description ? brand.meta_description : "India's all-in-one completely free business management platform. Invoicing, POS billing, inventory, purchases, accounting, customer ledger, and credit intelligence. Download for Android & Desktop."}
         keywords="free GST billing software India, free POS software India, download billing app android, download pos desktop windows, GST invoice generator free, Vyapar alternative free, myBillBook alternative free, retail billing software, CredAlert credit risk intelligence"
-        canonicalUrl={isWhiteLabeled && typeof window !== "undefined" ? `${window.location.origin}/` : "https://pos.credalert.bussiness/"}
+        canonicalUrl={isWhiteLabeled && typeof window !== "undefined" ? `${window.location.origin}/` : "https://credsmart.online/"}
         structuredData={isWhiteLabeled ? undefined : structuredDataSchemas}
       />
 

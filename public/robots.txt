@@ -1,5 +1,5 @@
 # CredSmart by CredAlert Robots.txt
-# Production Canonical: https://pos.credalert.bussiness/
+# Production Canonical: https://credsmart.online/
 
 User-agent: *
 Allow: /
@@ -54,5 +54,5 @@ Disallow: /staff
 Disallow: /activity-log
 
 # Host & XML Sitemap
-Host: https://pos.credalert.bussiness
-Sitemap: https://pos.credalert.bussiness/sitemap.xml
+Host: https://credsmart.online
+Sitemap: https://credsmart.online/sitemap.xml

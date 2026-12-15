@@ -31,10 +31,33 @@ export function scrollElementAndChildrenToTop(root: HTMLElement | Element) {
  *    (Subsequent DOM mutations, switch toggles, or typing while filling out forms NEVER trigger unwanted auto-scrolls).
  */
 export default function ScrollToTop() {
-  const { pathname, search } = useLocation();
+  const { pathname, search, hash } = useLocation();
 
-  // 1. Reset page & container scroll on route change
+  // 1. Reset page & container scroll on route change, or scroll to fragment anchor when hash is present
   useEffect(() => {
+    if (hash) {
+      const targetId = decodeURIComponent(hash.slice(1));
+      const scrollToAnchor = () => {
+        const el = document.getElementById(targetId);
+        if (el) {
+          el.scrollIntoView({ behavior: "smooth", block: "start" });
+          return true;
+        }
+        return false;
+      };
+      if (scrollToAnchor()) return;
+      const rafId = requestAnimationFrame(() => {
+        scrollToAnchor();
+      });
+      const timerId = window.setTimeout(() => {
+        scrollToAnchor();
+      }, 150);
+      return () => {
+        cancelAnimationFrame(rafId);
+        window.clearTimeout(timerId);
+      };
+    }
+
     window.scrollTo({
       top: 0,
       left: 0,
@@ -48,7 +71,7 @@ export default function ScrollToTop() {
       (el as HTMLElement).scrollTop = 0;
       el.scrollTo({ top: 0, left: 0, behavior: "instant" });
     });
-  }, [pathname, search]);
+  }, [pathname, search, hash]);
 
   // 2. Global Modal / Popup Autoscroll-To-Top Watcher (Scrolled ONCE upon opening)
   useEffect(() => {

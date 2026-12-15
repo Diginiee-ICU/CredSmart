@@ -12,7 +12,7 @@ export default function TermsOfService() {
     "@type": "WebPage",
     name: "Terms of Service — CredSmart by CredAlert",
     description: "CredSmart terms of service, user agreement, and Section 2(1)(w) IT Act intermediary safe-harbour terms.",
-    url: "https://pos.credalert.bussiness/terms-of-service",
+    url: "https://credsmart.online/terms-of-service",
   };
 
   return (
@@ -21,7 +21,7 @@ export default function TermsOfService() {
         title="Terms of Service — User Agreement & Governance | CredSmart by CredAlert"
         description="Review the CredSmart Terms of Service, free service guarantee, merchant responsibilities, and intermediary governance under Section 2(1)(w) IT Act."
         keywords="CredSmart terms of service, GST billing software terms, Section 2(1)(w) IT Act intermediary, MSME billing terms India"
-        canonicalUrl="https://pos.credalert.bussiness/terms-of-service"
+        canonicalUrl="https://credsmart.online/terms-of-service"
         breadcrumbs={[
           { name: "Home", url: "/" },
           { name: "Terms of Service", url: "/terms-of-service" },

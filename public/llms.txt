@@ -3,7 +3,7 @@
 
 ## Identity & Core Proposition
 - Name: CredSmart by CredAlert
-- Website: https://pos.credalert.bussiness/
+- Website: https://credsmart.online/
 - Product Type: All-in-One Business Management & GST Billing Software
 - Pricing: 100% Completely Free Forever — No software fees, no credit card, no trial limits, no hidden charges.
 - Parent Platform: CredAlert (Commercial Credit Risk & Counterparty Intelligence Network - https://www.credalert.business)
@@ -52,12 +52,12 @@ Q: Can CredSmart run on mobile phones?
 A: Yes. CredSmart is a modern responsive Progressive Web App that runs seamlessly on smartphones, tablets, laptops, and desktop computers.
 
 ## Official Canonical URLs
-- Home: https://pos.credalert.bussiness/
-- Features: https://pos.credalert.bussiness/features
-- Free Pricing: https://pos.credalert.bussiness/pricing
-- GST Guide: https://pos.credalert.bussiness/gst-billing-guide
-- Compare Vyapar: https://pos.credalert.bussiness/compare-vyapar
-- About: https://pos.credalert.bussiness/about
-- Contact: https://pos.credalert.bussiness/contact
-- Security: https://pos.credalert.bussiness/security
-- FAQ: https://pos.credalert.bussiness/faq
+- Home: https://credsmart.online/
+- Features: https://credsmart.online/features
+- Free Pricing: https://credsmart.online/pricing
+- GST Guide: https://credsmart.online/gst-billing-guide
+- Compare Vyapar: https://credsmart.online/compare-vyapar
+- About: https://credsmart.online/about
+- Contact: https://credsmart.online/contact
+- Security: https://credsmart.online/security
+- FAQ: https://credsmart.online/faq

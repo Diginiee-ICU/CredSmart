@@ -9,7 +9,7 @@ interface StorefrontMobilePreviewProps {
 
 export function StorefrontMobilePreview({ store }: StorefrontMobilePreviewProps) {
   const [key, setKey] = useState(0);
-  const baseUrl = typeof window !== "undefined" ? window.location.origin : "https://pos.credalert.bussiness";
+  const baseUrl = typeof window !== "undefined" ? window.location.origin : "https://credsmart.online";
   const previewUrl = `${baseUrl}/store/${store.slug}?preview=1`;
 
   const handleRefresh = () => {

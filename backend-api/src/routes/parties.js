@@ -639,6 +639,59 @@ router.post('/parties', async (req, res) => {
   return router.handle({ ...req, url: '/customers', method: 'POST' }, res);
 });
 
+// POST /api/parties/merge
+router.post('/parties/merge', async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const orgId = req.orgId || req.body.org_id || req.body.organization_id;
+    const { primary_id, duplicate_ids = [], party_type = 'customer' } = req.body || {};
+    const dupIds = Array.isArray(duplicate_ids) ? duplicate_ids.filter(Boolean) : [];
+    if (!orgId || !primary_id || dupIds.length === 0) {
+      return res.status(400).json({ error: 'org_id, primary_id, and duplicate_ids are required' });
+    }
+
+    await client.query('BEGIN');
+    await client.query(
+      `UPDATE credit_transactions
+       SET party_id = $1
+       WHERE party_id = ANY($2::uuid[]) AND (org_id = $3 OR organization_id = $3)`,
+      [primary_id, dupIds, orgId]
+    );
+
+    if (party_type === 'supplier') {
+      await client.query(
+        `UPDATE purchase_invoices
+         SET supplier_id = $1
+         WHERE supplier_id = ANY($2::uuid[]) AND (org_id = $3 OR organization_id = $3)`,
+        [primary_id, dupIds, orgId]
+      );
+      await client.query(
+        `DELETE FROM suppliers WHERE id = ANY($1::uuid[]) AND (org_id = $2 OR organization_id = $2)`,
+        [dupIds, orgId]
+      );
+    } else {
+      await client.query(
+        `UPDATE sales
+         SET customer_id = $1
+         WHERE customer_id = ANY($2::uuid[]) AND (org_id = $3 OR organization_id = $3)`,
+        [primary_id, dupIds, orgId]
+      );
+      await client.query(
+        `DELETE FROM customers WHERE id = ANY($1::uuid[]) AND (org_id = $2 OR organization_id = $2)`,
+        [dupIds, orgId]
+      );
+    }
+
+    await client.query('COMMIT');
+    return res.json({ success: true, primary_id, merged_count: dupIds.length });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    return res.status(500).json({ error: err.message });
+  } finally {
+    client.release();
+  }
+});
+
 // ==================== CREDIT TRANSACTIONS ====================
 
 // GET /api/credit-transactions
@@ -736,6 +789,26 @@ router.delete('/credit-transactions/reference/:refId', async (req, res) => {
   }
 });
 
+// PUT /api/credit-transactions/reassign
+router.put('/credit-transactions/reassign', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.body.org_id || req.body.organization_id;
+    const { from_party_id, to_party_id } = req.body || {};
+    if (!orgId || !from_party_id || !to_party_id) {
+      return res.status(400).json({ error: 'org_id, from_party_id, and to_party_id are required' });
+    }
+    const result = await pool.query(
+      `UPDATE credit_transactions
+       SET party_id = $1
+       WHERE party_id = $2 AND (org_id = $3 OR organization_id = $3)`,
+      [to_party_id, from_party_id, orgId]
+    );
+    return res.json({ success: true, count: result.rowCount || 0 });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 // ==================== BANK ACCOUNTS ====================
 
 router.get('/bank-accounts', async (req, res) => {
@@ -761,6 +834,69 @@ router.post('/bank-accounts', async (req, res) => {
       [orgId, name, type, account_number, bank_name, ifsc, opening_balance, is_default]
     );
     return res.status(201).json(result.rows[0]);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/bank-accounts/bulk', async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const orgId = req.orgId || req.body.org_id || req.body.organization_id;
+    const accounts = Array.isArray(req.body.accounts) ? req.body.accounts : [];
+    if (!orgId) return res.status(400).json({ error: 'Organization ID is required' });
+    await client.query('BEGIN');
+    let count = 0;
+    for (const acc of accounts) {
+      const name = acc.name || acc.bank_name || acc.bankName || 'Bank Account';
+      const accNum = acc.account_number || acc.accountNumber || null;
+      const bankName = acc.bank_name || acc.bankName || name;
+      const ifsc = acc.ifsc || acc.ifsc_code || acc.ifscCode || null;
+      const bal = Number(acc.opening_balance ?? acc.balance ?? 0);
+      const isDefault = Boolean(acc.is_default ?? acc.is_primary ?? acc.isDefault ?? false);
+      if (acc.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(acc.id))) {
+        await client.query(
+          `INSERT INTO bank_accounts (id, org_id, organization_id, name, type, account_number, bank_name, ifsc, opening_balance, is_default)
+           VALUES ($1, $2, $2, $3, $4, $5, $6, $7, $8, $9)
+           ON CONFLICT (id) DO UPDATE SET
+             name = EXCLUDED.name, account_number = EXCLUDED.account_number, bank_name = EXCLUDED.bank_name,
+             ifsc = EXCLUDED.ifsc, opening_balance = EXCLUDED.opening_balance, is_default = EXCLUDED.is_default`,
+          [acc.id, orgId, name, acc.type || acc.account_type || acc.accountType || 'bank', accNum, bankName, ifsc, bal, isDefault]
+        );
+      } else {
+        await client.query(
+          `INSERT INTO bank_accounts (org_id, organization_id, name, type, account_number, bank_name, ifsc, opening_balance, is_default)
+           VALUES ($1, $1, $2, $3, $4, $5, $6, $7, $8)`,
+          [orgId, name, acc.type || acc.account_type || acc.accountType || 'bank', accNum, bankName, ifsc, bal, isDefault]
+        );
+      }
+      count++;
+    }
+    await client.query('COMMIT');
+    return res.status(201).json({ success: true, count });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    return res.status(500).json({ error: err.message });
+  } finally {
+    client.release();
+  }
+});
+
+// PUT /api/bank-accounts/cash-in-hand
+router.put('/bank-accounts/cash-in-hand', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.body.org_id || req.body.organization_id;
+    const balance = Number(req.body.amount ?? req.body.balance ?? 0);
+    if (!orgId) return res.status(400).json({ error: 'Organization ID is required' });
+    await pool.query('UPDATE organizations SET cash_in_hand = $1 WHERE id = $2', [balance, orgId]);
+    await pool.query(
+      `INSERT INTO store_settings (org_id, organization_id, setting_key, setting_value, updated_at)
+       VALUES ($1, $1, 'cash_in_hand', $2::jsonb, NOW())
+       ON CONFLICT (org_id, setting_key)
+       DO UPDATE SET setting_value = EXCLUDED.setting_value, updated_at = NOW()`,
+      [orgId, JSON.stringify({ balance })]
+    );
+    return res.json({ success: true, balance });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
@@ -793,6 +929,82 @@ router.delete('/bank-accounts/:id', async (req, res) => {
   try {
     const orgId = req.orgId || req.query.org_id || req.query.organization_id;
     await pool.query('DELETE FROM bank_accounts WHERE id = $1 AND (org_id = $2 OR organization_id = $2)', [req.params.id, orgId]);
+    return res.json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// ==================== BANK TRANSACTIONS ====================
+
+router.get('/bank-transactions', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.query.org_id || req.query.organization_id;
+    if (!orgId) return res.json([]);
+    const { account_id, start_date, end_date, limit } = req.query;
+    let query = 'SELECT * FROM bank_transactions WHERE (org_id = $1 OR organization_id = $1)';
+    const params = [orgId];
+    if (account_id) {
+      params.push(account_id);
+      query += ` AND (account_id = $${params.length} OR target_account_id = $${params.length})`;
+    }
+    if (start_date) {
+      params.push(start_date);
+      query += ` AND date >= $${params.length}`;
+    }
+    if (end_date) {
+      params.push(end_date);
+      query += ` AND date <= $${params.length}`;
+    }
+    query += ' ORDER BY date DESC, created_at DESC';
+    if (limit && Number(limit) > 0) {
+      params.push(Number(limit));
+      query += ` LIMIT $${params.length}`;
+    }
+    const result = await pool.query(query, params);
+    return res.json(result.rows);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/bank-transactions', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.body.org_id || req.body.organization_id;
+    if (!orgId) return res.status(400).json({ error: 'Organization ID is required' });
+    const b = req.body || {};
+    const txDate = b.date || new Date().toISOString().split('T')[0];
+    const txType = b.type || 'money_in';
+    const accountId = b.account_id || b.accountId || null;
+    const targetAccountId = b.target_account_id || b.targetAccountId || null;
+    const amount = Number(b.amount || 0);
+    const paymentMode = b.payment_mode || b.paymentMode || 'Bank';
+    const partyName = b.party_name || b.partyName || null;
+    const category = b.category || null;
+    const referenceNo = b.reference_no || b.referenceNo || null;
+    const notes = b.notes || null;
+
+    const result = await pool.query(
+      `INSERT INTO bank_transactions (
+        org_id, organization_id, date, type, account_id, target_account_id,
+        amount, payment_mode, party_name, category, reference_no, notes, created_by
+      ) VALUES ($1, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+      RETURNING *`,
+      [orgId, txDate, txType, accountId, targetAccountId, amount, paymentMode, partyName, category, referenceNo, notes, req.user?.id || null]
+    );
+    return res.status(201).json(result.rows[0]);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/bank-transactions/:id', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.query.org_id || req.query.organization_id;
+    await pool.query(
+      'DELETE FROM bank_transactions WHERE id = $1 AND (org_id = $2 OR organization_id = $2)',
+      [req.params.id, orgId]
+    );
     return res.json({ success: true });
   } catch (err) {
     return res.status(500).json({ error: err.message });

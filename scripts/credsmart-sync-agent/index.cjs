@@ -26,7 +26,7 @@ const PAIRING_TOKEN = args.token || process.env.CREDSMART_SYNC_TOKEN || "";
 const MAX_BODY_BYTES = 25 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 60_000;
 const ALLOWED_ORIGINS = new Set(
-  (process.env.CREDSMART_ALLOWED_ORIGINS || "https://pos.credalert.business,http://localhost:8080,http://127.0.0.1:8080")
+  (process.env.CREDSMART_ALLOWED_ORIGINS || "https://credsmart.online,https://www.credsmart.online,http://localhost:8080,http://127.0.0.1:8080")
     .split(",")
     .map((origin) => origin.trim())
     .filter(Boolean),

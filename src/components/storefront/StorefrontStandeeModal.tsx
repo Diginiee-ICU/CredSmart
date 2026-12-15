@@ -20,12 +20,12 @@ export function StorefrontStandeeModal({
   const standeeRef = useRef<HTMLDivElement>(null);
   const { brand, isWhiteLabeled } = useWhiteLabel();
 
-  const baseUrl = typeof window !== "undefined" ? window.location.origin : "https://pos.credalert.bussiness";
+  const baseUrl = typeof window !== "undefined" ? window.location.origin : "https://credsmart.online";
   const shortUrl = `${baseUrl}/c/${store.slug}`;
   const displayUrl =
     isWhiteLabeled && typeof window !== "undefined"
       ? `${window.location.host}/c/${store.slug}`
-      : `pos.credalert.bussiness/c/${store.slug}`;
+      : `credsmart.online/c/${store.slug}`;
   const accentColor = store.theme_color || "#FF6A00";
 
   const handlePrint = () => {

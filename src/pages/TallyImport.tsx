@@ -3570,7 +3570,7 @@ export default function TallyImport() {
                   </Button>
                   <Button
                     variant="outline"
-                    onClick={() => navigate(ROUTE_PATHS.invoices)}
+                    onClick={() => navigate(ROUTE_PATHS.sales)}
                     className="gap-2 text-xs font-bold"
                   >
                     <FileSpreadsheet className="w-4 h-4 text-indigo-500" />

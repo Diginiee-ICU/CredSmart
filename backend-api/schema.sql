@@ -727,4 +727,95 @@ CREATE TABLE IF NOT EXISTS eway_bills (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- 35. Bank Transactions Table
+CREATE TABLE IF NOT EXISTS bank_transactions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    organization_id UUID REFERENCES organizations(id) ON DELETE CASCADE,
+    date DATE NOT NULL DEFAULT CURRENT_DATE,
+    type TEXT NOT NULL DEFAULT 'money_in',
+    account_id UUID,
+    target_account_id UUID,
+    amount NUMERIC(15,2) NOT NULL DEFAULT 0,
+    payment_mode TEXT DEFAULT 'Bank',
+    party_name TEXT DEFAULT '',
+    category TEXT DEFAULT '',
+    reference_no TEXT DEFAULT '',
+    notes TEXT DEFAULT '',
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 36. Sales Return Items Table
+CREATE TABLE IF NOT EXISTS sales_return_items (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    sales_return_id UUID NOT NULL REFERENCES sales_returns(id) ON DELETE CASCADE,
+    org_id UUID REFERENCES organizations(id) ON DELETE CASCADE,
+    organization_id UUID REFERENCES organizations(id) ON DELETE CASCADE,
+    product_id UUID REFERENCES products(id) ON DELETE SET NULL,
+    product_name TEXT NOT NULL DEFAULT '',
+    batch_number TEXT NOT NULL DEFAULT 'BATCH-01',
+    quantity NUMERIC(15,3) NOT NULL DEFAULT 1,
+    unit TEXT DEFAULT 'PCS',
+    alt_unit TEXT,
+    alt_qty NUMERIC(15,3),
+    alt_unit_conversion NUMERIC(12,4),
+    rate NUMERIC(15,2) NOT NULL DEFAULT 0,
+    tax_rate NUMERIC(5,2) NOT NULL DEFAULT 0,
+    discount_percent NUMERIC(5,2) NOT NULL DEFAULT 0,
+    discount_amount NUMERIC(15,2) NOT NULL DEFAULT 0,
+    taxable_amount NUMERIC(15,2) NOT NULL DEFAULT 0,
+    cgst_amount NUMERIC(15,2) NOT NULL DEFAULT 0,
+    sgst_amount NUMERIC(15,2) NOT NULL DEFAULT 0,
+    igst_amount NUMERIC(15,2) NOT NULL DEFAULT 0,
+    line_total NUMERIC(15,2) NOT NULL DEFAULT 0,
+    return_reason TEXT DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 37. Purchase Return Items Table
+CREATE TABLE IF NOT EXISTS purchase_return_items (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    purchase_return_id UUID NOT NULL REFERENCES purchase_returns(id) ON DELETE CASCADE,
+    org_id UUID REFERENCES organizations(id) ON DELETE CASCADE,
+    organization_id UUID REFERENCES organizations(id) ON DELETE CASCADE,
+    product_id UUID REFERENCES products(id) ON DELETE SET NULL,
+    product_name TEXT NOT NULL DEFAULT '',
+    batch_number TEXT NOT NULL DEFAULT 'BATCH-01',
+    quantity NUMERIC(15,3) NOT NULL DEFAULT 1,
+    cost_price NUMERIC(15,2) NOT NULL DEFAULT 0,
+    rate NUMERIC(15,2) NOT NULL DEFAULT 0,
+    line_total NUMERIC(15,2) NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 38. Staff Invitations Table
+CREATE TABLE IF NOT EXISTS staff_invitations (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id UUID REFERENCES organizations(id) ON DELETE CASCADE,
+    organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    email TEXT NOT NULL,
+    phone TEXT DEFAULT '',
+    role TEXT NOT NULL DEFAULT 'cashier',
+    invited_by UUID,
+    status TEXT NOT NULL DEFAULT 'pending',
+    token TEXT DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '7 days'),
+    UNIQUE (organization_id, email, status)
+);
+
+-- 39. Sync Pairing Tokens Table
+CREATE TABLE IF NOT EXISTS sync_pairing_tokens (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id UUID REFERENCES organizations(id) ON DELETE CASCADE,
+    organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    active BOOLEAN NOT NULL DEFAULT true,
+    last_used_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at TIMESTAMPTZ
+);
+
 

@@ -1123,11 +1123,670 @@ router.get('/purchase-invoices/:id', async (req, res) => {
   }
 });
 
+// POST /api/purchase-invoices/bulk
+router.post('/purchase-invoices/bulk', async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const rawOrgId = req.orgId || req.body.org_id || req.body.organization_id;
+    const orgId = isUuid(rawOrgId) ? rawOrgId : null;
+    if (!orgId) return res.status(400).json({ error: 'Organization ID is required' });
+
+    const rawItems = req.body.items || (Array.isArray(req.body) ? req.body : [req.body]);
+    if (!Array.isArray(rawItems) || rawItems.length === 0) {
+      return res.status(201).json({ success: true, count: 0, data: [] });
+    }
+
+    await client.query('BEGIN');
+    const saved = [];
+    for (const item of rawItems) {
+      const effTotal = item.total_amount ?? item.total ?? 0;
+      const effTax = item.tax_amount ?? item.tax ?? 0;
+      const effSupplierId = isUuid(item.supplier_id) ? item.supplier_id : null;
+      const effUserId = isUuid(req.user?.id) ? req.user.id : null;
+      const invNum = item.invoice_number || item.bill_number || `PI-${Date.now()}`;
+
+      let resInv;
+      if (isUuid(item.id)) {
+        resInv = await client.query(
+          `INSERT INTO purchase_invoices (
+            id, org_id, organization_id, invoice_number, bill_number, supplier_id, supplier_name, supplier_gstin,
+            purchase_date, subtotal, discount_amount, tax_amount, total_amount, paid_amount,
+            payment_method, payment_status, status, notes, created_by
+          ) VALUES ($1, $2, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+          ON CONFLICT (id) DO UPDATE SET
+            invoice_number = EXCLUDED.invoice_number,
+            bill_number = EXCLUDED.bill_number,
+            supplier_id = EXCLUDED.supplier_id,
+            supplier_name = EXCLUDED.supplier_name,
+            supplier_gstin = EXCLUDED.supplier_gstin,
+            purchase_date = EXCLUDED.purchase_date,
+            subtotal = EXCLUDED.subtotal,
+            discount_amount = EXCLUDED.discount_amount,
+            tax_amount = EXCLUDED.tax_amount,
+            total_amount = EXCLUDED.total_amount,
+            paid_amount = EXCLUDED.paid_amount,
+            payment_method = EXCLUDED.payment_method,
+            payment_status = EXCLUDED.payment_status,
+            status = EXCLUDED.status,
+            notes = EXCLUDED.notes,
+            updated_at = NOW()
+          RETURNING *`,
+          [
+            item.id, orgId, invNum, item.bill_number || invNum, effSupplierId, item.supplier_name || '', item.supplier_gstin || '',
+            item.purchase_date || new Date(), item.subtotal || 0, item.discount_amount || 0, effTax, effTotal, item.paid_amount || 0,
+            item.payment_method || 'cash', item.payment_status || 'unpaid', item.status || 'active', item.notes || null, effUserId
+          ]
+        );
+      } else {
+        resInv = await client.query(
+          `INSERT INTO purchase_invoices (
+            org_id, organization_id, invoice_number, bill_number, supplier_id, supplier_name, supplier_gstin,
+            purchase_date, subtotal, discount_amount, tax_amount, total_amount, paid_amount,
+            payment_method, payment_status, status, notes, created_by
+          ) VALUES ($1, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+          RETURNING *`,
+          [
+            orgId, invNum, item.bill_number || invNum, effSupplierId, item.supplier_name || '', item.supplier_gstin || '',
+            item.purchase_date || new Date(), item.subtotal || 0, item.discount_amount || 0, effTax, effTotal, item.paid_amount || 0,
+            item.payment_method || 'cash', item.payment_status || 'unpaid', item.status || 'active', item.notes || null, effUserId
+          ]
+        );
+      }
+      saved.push(resInv.rows[0]);
+    }
+    await client.query('COMMIT');
+    return res.status(201).json({ success: true, count: saved.length, data: saved });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    return res.status(500).json({ error: err.message });
+  } finally {
+    client.release();
+  }
+});
+
+router.put(['/purchase-invoices/:id', '/purchases/:id'], async (req, res) => {
+  try {
+    const orgId = req.orgId || req.body.org_id || req.body.organization_id;
+    const updates = { ...req.body };
+    delete updates.id;
+    delete updates.created_at;
+    delete updates.org_id;
+    delete updates.organization_id;
+    const fields = Object.keys(updates).filter((k) => /^[a-zA-Z0-9_]+$/.test(k));
+    if (fields.length === 0) return res.status(400).json({ error: 'No fields to update' });
+    const setClauses = fields.map((f, i) => `"${f}" = $${i + 3}`).join(', ');
+    const values = fields.map((f) => updates[f]);
+    const result = await pool.query(
+      `UPDATE purchase_invoices SET ${setClauses}, updated_at = NOW() WHERE id = $1 AND (org_id = $2 OR organization_id = $2) RETURNING *`,
+      [req.params.id, orgId, ...values]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ error: 'Purchase invoice not found' });
+    return res.json(result.rows[0]);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 router.delete('/purchase-invoices/:id', async (req, res) => {
   try {
     const orgId = req.orgId || req.query.org_id || req.query.organization_id;
     await pool.query('DELETE FROM purchase_invoices WHERE id = $1 AND (org_id = $2 OR organization_id = $2)', [req.params.id, orgId]);
     return res.json({ success: true, id: req.params.id });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// ==================== PURCHASE INVOICE ITEMS ====================
+
+router.get('/purchase-invoice-items', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.query.org_id || req.query.organization_id;
+    const { purchase_invoice_id } = req.query;
+    let query = 'SELECT * FROM purchase_invoice_items WHERE 1=1';
+    const params = [];
+    if (purchase_invoice_id) {
+      params.push(purchase_invoice_id);
+      query += ` AND purchase_invoice_id = $${params.length}`;
+    }
+    if (orgId) {
+      params.push(orgId);
+      query += ` AND (org_id = $${params.length} OR organization_id = $${params.length})`;
+    }
+    query += ' ORDER BY created_at ASC';
+    const result = await pool.query(query, params);
+    return res.json(result.rows);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/purchase-invoice-items', async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const orgId = req.orgId || req.body.org_id || req.body.organization_id;
+    const items = Array.isArray(req.body.items) ? req.body.items : (Array.isArray(req.body) ? req.body : [req.body]);
+    await client.query('BEGIN');
+    let count = 0;
+    for (const item of items) {
+      if (!item || !item.purchase_invoice_id) continue;
+      await client.query(
+        `INSERT INTO purchase_invoice_items (
+          purchase_invoice_id, org_id, organization_id, product_id, product_name, sku, hsn_code,
+          quantity, received_quantity, unit, rate, cost_price, unit_price, mrp,
+          discount_percent, discount_amount, gst_rate, gst_amount, total, batch_number, batch_id, expiry_date
+        ) VALUES ($1, $2, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)`,
+        [
+          item.purchase_invoice_id,
+          orgId || item.organization_id || item.org_id || null,
+          isUuid(item.product_id) ? item.product_id : null,
+          item.product_name || 'Item',
+          item.sku || null,
+          item.hsn_code || null,
+          Number(item.quantity || 1),
+          Number(item.received_quantity || 0),
+          item.unit || 'pcs',
+          Number(item.rate ?? item.cost_price ?? item.unit_price ?? 0),
+          Number(item.cost_price ?? item.rate ?? item.unit_price ?? 0),
+          Number(item.unit_price ?? item.cost_price ?? item.rate ?? 0),
+          Number(item.mrp || 0),
+          Number(item.discount_percent || 0),
+          Number(item.discount_amount || 0),
+          Number(item.gst_rate || 0),
+          Number(item.gst_amount || 0),
+          Number(item.total ?? (Number(item.quantity || 1) * Number(item.cost_price ?? item.rate ?? 0))),
+          item.batch_number || 'BATCH-01',
+          isUuid(item.batch_id) ? item.batch_id : null,
+          item.expiry_date || null,
+        ]
+      );
+      count++;
+    }
+    await client.query('COMMIT');
+    return res.status(201).json({ success: true, count });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    return res.status(500).json({ error: err.message });
+  } finally {
+    client.release();
+  }
+});
+
+router.delete(['/purchase-invoice-items/:id', '/purchase-invoice-items'], async (req, res) => {
+  try {
+    const orgId = req.orgId || req.query.org_id || req.query.organization_id;
+    const invoiceId = req.query.purchase_invoice_id;
+    if (req.params.id) {
+      await pool.query(
+        'DELETE FROM purchase_invoice_items WHERE id = $1 AND (org_id = $2 OR organization_id = $2)',
+        [req.params.id, orgId]
+      );
+    } else if (invoiceId) {
+      await pool.query(
+        'DELETE FROM purchase_invoice_items WHERE purchase_invoice_id = $1 AND (org_id = $2 OR organization_id = $2)',
+        [invoiceId, orgId]
+      );
+    }
+    return res.json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// ==================== SALES RETURNS ====================
+
+router.get('/sales-returns', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.query.org_id || req.query.organization_id;
+    if (!orgId) return res.json([]);
+    const { search, limit } = req.query;
+    let query = `
+      SELECT sr.*,
+             COALESCE(
+               (SELECT json_agg(sri.* ORDER BY sri.created_at ASC)
+                FROM sales_return_items sri
+                WHERE sri.sales_return_id = sr.id),
+               '[]'::json
+             ) AS sales_return_items,
+             (SELECT json_build_object('id', c.id, 'name', c.name, 'phone', c.phone)
+              FROM customers c WHERE c.id = sr.customer_id LIMIT 1) AS customers
+      FROM sales_returns sr
+      WHERE (sr.org_id = $1 OR sr.organization_id = $1)
+    `;
+    const params = [orgId];
+    if (search) {
+      params.push(`%${search}%`);
+      query += ` AND (sr.return_number ILIKE $${params.length} OR sr.customer_name ILIKE $${params.length})`;
+    }
+    query += ' ORDER BY sr.created_at DESC';
+    if (limit && Number(limit) > 0) {
+      params.push(Number(limit));
+      query += ` LIMIT $${params.length}`;
+    }
+    const result = await pool.query(query, params);
+    return res.json(result.rows);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/sales-returns', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.body.org_id || req.body.organization_id;
+    if (!orgId) return res.status(400).json({ error: 'Organization ID is required' });
+    const b = req.body || {};
+    const result = await pool.query(
+      `INSERT INTO sales_returns (
+        org_id, organization_id, sale_id, customer_id, customer_name, customer_phone,
+        customer_gstin, customer_address, place_of_supply, return_number,
+        original_invoice_number, original_invoice_date, return_date, reason,
+        return_action, settlement_mode, subtotal, discount_amount, taxable_amount,
+        cgst_amount, sgst_amount, igst_amount, tax_amount, round_off, total_amount,
+        status, notes, created_by
+      ) VALUES (
+        $1, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, COALESCE($12::date, CURRENT_DATE),
+        $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27
+      ) RETURNING *`,
+      [
+        orgId,
+        isUuid(b.sale_id) ? b.sale_id : null,
+        isUuid(b.customer_id) ? b.customer_id : null,
+        b.customer_name || '',
+        b.customer_phone || '',
+        b.customer_gstin || '',
+        b.customer_address || '',
+        b.place_of_supply || '27-Maharashtra',
+        b.return_number || '',
+        b.original_invoice_number || '',
+        b.original_invoice_date || null,
+        b.return_date || null,
+        b.reason || '',
+        b.return_action || 'return_to_stock',
+        b.settlement_mode || 'store_credit',
+        Number(b.subtotal || 0),
+        Number(b.discount_amount || 0),
+        Number(b.taxable_amount || 0),
+        Number(b.cgst_amount || 0),
+        Number(b.sgst_amount || 0),
+        Number(b.igst_amount || 0),
+        Number(b.tax_amount || 0),
+        Number(b.round_off || 0),
+        Number(b.total_amount || 0),
+        b.status || 'completed',
+        b.notes || '',
+        isUuid(b.created_by) ? b.created_by : (isUuid(req.user?.id) ? req.user.id : null),
+      ]
+    );
+    return res.status(201).json(result.rows[0]);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/sales-returns/:id', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.body.org_id || req.body.organization_id;
+    const updates = { ...req.body };
+    delete updates.id;
+    delete updates.created_at;
+    delete updates.org_id;
+    delete updates.organization_id;
+    const fields = Object.keys(updates).filter((k) => /^[a-zA-Z0-9_]+$/.test(k));
+    if (fields.length === 0) return res.status(400).json({ error: 'No fields to update' });
+    const setClauses = fields.map((f, i) => `"${f}" = $${i + 3}`).join(', ');
+    const values = fields.map((f) => updates[f]);
+    const result = await pool.query(
+      `UPDATE sales_returns SET ${setClauses}, updated_at = NOW() WHERE id = $1 AND (org_id = $2 OR organization_id = $2) RETURNING *`,
+      [req.params.id, orgId, ...values]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ error: 'Sales return not found' });
+    return res.json(result.rows[0]);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/sales-returns/:id', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.query.org_id || req.query.organization_id;
+    await pool.query('DELETE FROM sales_returns WHERE id = $1 AND (org_id = $2 OR organization_id = $2)', [req.params.id, orgId]);
+    return res.json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/sales-return-items', async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const orgId = req.orgId || req.body.org_id || req.body.organization_id;
+    const items = Array.isArray(req.body.items) ? req.body.items : (Array.isArray(req.body) ? req.body : [req.body]);
+    await client.query('BEGIN');
+    let count = 0;
+    for (const it of items) {
+      if (!it || !it.sales_return_id) continue;
+      await client.query(
+        `INSERT INTO sales_return_items (
+          sales_return_id, org_id, organization_id, product_id, product_name, batch_number,
+          quantity, unit, alt_unit, alt_qty, alt_unit_conversion, rate, tax_rate,
+          discount_percent, discount_amount, taxable_amount, cgst_amount, sgst_amount,
+          igst_amount, line_total, return_reason
+        ) VALUES ($1, $2, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
+        [
+          it.sales_return_id, orgId || null, isUuid(it.product_id) ? it.product_id : null,
+          it.product_name || '', it.batch_number || 'BATCH-01', Number(it.quantity || 1),
+          it.unit || 'PCS', it.alt_unit || null, it.alt_qty ?? null, it.alt_unit_conversion ?? null,
+          Number(it.rate || 0), Number(it.tax_rate || 0), Number(it.discount_percent || 0),
+          Number(it.discount_amount || 0), Number(it.taxable_amount || 0), Number(it.cgst_amount || 0),
+          Number(it.sgst_amount || 0), Number(it.igst_amount || 0), Number(it.line_total || 0),
+          it.return_reason || ''
+        ]
+      );
+      count++;
+    }
+    await client.query('COMMIT');
+    return res.status(201).json({ success: true, count });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    return res.status(500).json({ error: err.message });
+  } finally {
+    client.release();
+  }
+});
+
+// ==================== PURCHASE RETURNS ====================
+
+router.get('/purchase-returns', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.query.org_id || req.query.organization_id;
+    if (!orgId) return res.json([]);
+    const { search, status, limit } = req.query;
+    let query = `
+      SELECT pr.*,
+             COALESCE(
+               (SELECT json_agg(pri.* ORDER BY pri.created_at ASC)
+                FROM purchase_return_items pri
+                WHERE pri.purchase_return_id = pr.id),
+               '[]'::json
+             ) AS purchase_return_items,
+             (SELECT json_build_object('id', s.id, 'name', s.name, 'phone', s.phone)
+              FROM suppliers s WHERE s.id = pr.supplier_id LIMIT 1) AS suppliers
+      FROM purchase_returns pr
+      WHERE (pr.org_id = $1 OR pr.organization_id = $1)
+    `;
+    const params = [orgId];
+    if (search) {
+      params.push(`%${search}%`);
+      query += ` AND (pr.return_number ILIKE $${params.length} OR pr.reason ILIKE $${params.length})`;
+    }
+    if (status) {
+      params.push(status);
+      query += ` AND pr.status = $${params.length}`;
+    }
+    query += ' ORDER BY pr.created_at DESC';
+    if (limit && Number(limit) > 0) {
+      params.push(Number(limit));
+      query += ` LIMIT $${params.length}`;
+    }
+    const result = await pool.query(query, params);
+    return res.json(result.rows);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/purchase-returns', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.body.org_id || req.body.organization_id;
+    if (!orgId) return res.status(400).json({ error: 'Organization ID is required' });
+    const b = req.body || {};
+    const result = await pool.query(
+      `INSERT INTO purchase_returns (
+        org_id, organization_id, purchase_invoice_id, purchase_id, supplier_id,
+        return_number, return_date, total_amount, reason, status, notes, created_by
+      ) VALUES (
+        $1, $1, $2, $3, $4, $5, COALESCE($6::date, CURRENT_DATE), $7, $8, $9, $10, $11
+      ) RETURNING *`,
+      [
+        orgId,
+        isUuid(b.purchase_invoice_id) ? b.purchase_invoice_id : (isUuid(b.purchase_id) ? b.purchase_id : null),
+        isUuid(b.purchase_id) ? b.purchase_id : null,
+        isUuid(b.supplier_id) ? b.supplier_id : null,
+        b.return_number || '',
+        b.return_date || null,
+        Number(b.total_amount || 0),
+        b.reason || '',
+        b.status || 'completed',
+        b.notes || '',
+        isUuid(b.created_by) ? b.created_by : (isUuid(req.user?.id) ? req.user.id : null),
+      ]
+    );
+    return res.status(201).json(result.rows[0]);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/purchase-returns/:id', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.body.org_id || req.body.organization_id;
+    const updates = { ...req.body };
+    delete updates.id;
+    delete updates.created_at;
+    delete updates.org_id;
+    delete updates.organization_id;
+    const fields = Object.keys(updates).filter((k) => /^[a-zA-Z0-9_]+$/.test(k));
+    if (fields.length === 0) return res.status(400).json({ error: 'No fields to update' });
+    const setClauses = fields.map((f, i) => `"${f}" = $${i + 3}`).join(', ');
+    const values = fields.map((f) => updates[f]);
+    const result = await pool.query(
+      `UPDATE purchase_returns SET ${setClauses}, updated_at = NOW() WHERE id = $1 AND (org_id = $2 OR organization_id = $2) RETURNING *`,
+      [req.params.id, orgId, ...values]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ error: 'Purchase return not found' });
+    return res.json(result.rows[0]);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/purchase-returns/:id', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.query.org_id || req.query.organization_id;
+    await pool.query('DELETE FROM purchase_returns WHERE id = $1 AND (org_id = $2 OR organization_id = $2)', [req.params.id, orgId]);
+    return res.json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/purchase-return-items', async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const orgId = req.orgId || req.body.org_id || req.body.organization_id;
+    const items = Array.isArray(req.body.items) ? req.body.items : (Array.isArray(req.body) ? req.body : [req.body]);
+    await client.query('BEGIN');
+    let count = 0;
+    for (const it of items) {
+      if (!it || !it.purchase_return_id) continue;
+      await client.query(
+        `INSERT INTO purchase_return_items (
+          purchase_return_id, org_id, organization_id, product_id, product_name,
+          batch_number, quantity, cost_price, rate, line_total
+        ) VALUES ($1, $2, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [
+          it.purchase_return_id, orgId || null, isUuid(it.product_id) ? it.product_id : null,
+          it.product_name || '', it.batch_number || 'BATCH-01', Number(it.quantity || 1),
+          Number(it.cost_price ?? it.rate ?? 0), Number(it.rate ?? it.cost_price ?? 0),
+          Number(it.line_total ?? (Number(it.quantity || 1) * Number(it.cost_price ?? it.rate ?? 0))),
+        ]
+      );
+      count++;
+    }
+    await client.query('COMMIT');
+    return res.status(201).json({ success: true, count });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    return res.status(500).json({ error: err.message });
+  } finally {
+    client.release();
+  }
+});
+
+// ==================== EXPENSES ====================
+
+router.get('/expenses', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.query.org_id || req.query.organization_id;
+    if (!orgId) return res.json([]);
+    const { start_date, end_date, category, sort = 'date', order = 'desc', limit } = req.query;
+    let query = `
+      SELECT *, COALESCE(date, expense_date) AS date, COALESCE(expense_date, date) AS expense_date
+      FROM expenses
+      WHERE (org_id = $1 OR organization_id = $1)
+    `;
+    const params = [orgId];
+    if (start_date) {
+      params.push(start_date);
+      query += ` AND COALESCE(date, expense_date) >= $${params.length}`;
+    }
+    if (end_date) {
+      params.push(end_date);
+      query += ` AND COALESCE(date, expense_date) <= $${params.length}`;
+    }
+    if (category) {
+      params.push(category);
+      query += ` AND category = $${params.length}`;
+    }
+    const safeSort = sort === 'amount' ? 'amount' : (sort === 'created_at' ? 'created_at' : 'COALESCE(date, expense_date)');
+    const safeOrder = String(order).toLowerCase() === 'asc' ? 'ASC' : 'DESC';
+    query += ` ORDER BY ${safeSort} ${safeOrder}, created_at DESC`;
+    if (limit && Number(limit) > 0) {
+      params.push(Number(limit));
+      query += ` LIMIT $${params.length}`;
+    }
+    const result = await pool.query(query, params);
+    return res.json(result.rows);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.get('/expenses/:id', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.query.org_id || req.query.organization_id;
+    const result = await pool.query(
+      `SELECT *, COALESCE(date, expense_date) AS date FROM expenses WHERE id = $1 AND (org_id = $2 OR organization_id = $2)`,
+      [req.params.id, orgId]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ error: 'Expense not found' });
+    return res.json(result.rows[0]);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/expenses/bulk', async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const orgId = req.orgId || req.body.org_id || req.body.organization_id;
+    const items = Array.isArray(req.body.items) ? req.body.items : (Array.isArray(req.body) ? req.body : []);
+    if (!orgId) return res.status(400).json({ error: 'Organization ID is required' });
+    await client.query('BEGIN');
+    let count = 0;
+    for (const exp of items) {
+      const expDate = exp.date || exp.expense_date || new Date().toISOString().split('T')[0];
+      await client.query(
+        `INSERT INTO expenses (
+          org_id, organization_id, expense_number, party_name, category,
+          amount, date, expense_date, description, payment_method, reference, created_by
+        ) VALUES ($1, $1, $2, $3, $4, $5, $6, $6, $7, $8, $9, $10)`,
+        [
+          orgId,
+          exp.expense_number || null,
+          exp.party_name || 'General Expense Payee',
+          exp.category || 'Miscellaneous',
+          Number(exp.amount || 0),
+          expDate,
+          exp.description || '',
+          exp.payment_method || 'Cash',
+          exp.reference || null,
+          isUuid(exp.created_by) ? exp.created_by : (isUuid(req.user?.id) ? req.user.id : null),
+        ]
+      );
+      count++;
+    }
+    await client.query('COMMIT');
+    return res.status(201).json({ success: true, count });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    return res.status(500).json({ error: err.message });
+  } finally {
+    client.release();
+  }
+});
+
+router.post('/expenses', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.body.org_id || req.body.organization_id;
+    if (!orgId) return res.status(400).json({ error: 'Organization ID is required' });
+    const b = req.body || {};
+    const expDate = b.date || b.expense_date || new Date().toISOString().split('T')[0];
+    const result = await pool.query(
+      `INSERT INTO expenses (
+        org_id, organization_id, expense_number, party_name, category,
+        amount, date, expense_date, description, payment_method, reference, created_by
+      ) VALUES ($1, $1, $2, $3, $4, $5, $6, $6, $7, $8, $9, $10)
+      RETURNING *, COALESCE(date, expense_date) AS date`,
+      [
+        orgId,
+        b.expense_number || null,
+        b.party_name || 'General Expense Payee',
+        b.category || 'Miscellaneous',
+        Number(b.amount || 0),
+        expDate,
+        b.description || '',
+        b.payment_method || 'Cash',
+        b.reference || null,
+        isUuid(b.created_by) ? b.created_by : (isUuid(req.user?.id) ? req.user.id : null),
+      ]
+    );
+    return res.status(201).json(result.rows[0]);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/expenses/:id', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.body.org_id || req.body.organization_id;
+    const updates = { ...req.body };
+    if (updates.date && !updates.expense_date) updates.expense_date = updates.date;
+    if (updates.expense_date && !updates.date) updates.date = updates.expense_date;
+    delete updates.id;
+    delete updates.created_at;
+    delete updates.org_id;
+    delete updates.organization_id;
+    const fields = Object.keys(updates).filter((k) => /^[a-zA-Z0-9_]+$/.test(k));
+    if (fields.length === 0) return res.status(400).json({ error: 'No fields to update' });
+    const setClauses = fields.map((f, i) => `"${f}" = $${i + 3}`).join(', ');
+    const values = fields.map((f) => updates[f]);
+    const result = await pool.query(
+      `UPDATE expenses SET ${setClauses}, updated_at = NOW() WHERE id = $1 AND (org_id = $2 OR organization_id = $2) RETURNING *, COALESCE(date, expense_date) AS date`,
+      [req.params.id, orgId, ...values]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ error: 'Expense not found' });
+    return res.json(result.rows[0]);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/expenses/:id', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.query.org_id || req.query.organization_id;
+    await pool.query('DELETE FROM expenses WHERE id = $1 AND (org_id = $2 OR organization_id = $2)', [req.params.id, orgId]);
+    return res.json({ success: true });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }

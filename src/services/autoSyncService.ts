@@ -1342,7 +1342,7 @@ $OrgId = "${orgId}"
 $PairingToken = "${pairingToken}"
 $TallyHost = "http://127.0.0.1:9000"
 $BridgePort = 9005
-$AppUrl = "https://pos.credalert.business/tally-import"
+$AppUrl = "https://credsmart.online/billing/tally-import"
 
 function Show-Banner {
     Clear-Host
@@ -1496,7 +1496,7 @@ function Start-AutoSyncBridge {
     $listener = New-Object System.Net.HttpListener
     $prefix = "http://127.0.0.1:$Port/"
     $listener.Prefixes.Add($prefix)
-    $allowedOrigin = "https://pos.credalert.business"
+    $allowedOrigins = @("https://credsmart.online", "https://www.credsmart.online", "http://localhost:8080", "http://127.0.0.1:8080")
 
     try {
         $listener.Start()
@@ -1510,8 +1510,8 @@ function Start-AutoSyncBridge {
             $response = $context.Response
 
             $requestOrigin = $request.Headers["Origin"]
-            if ($requestOrigin -eq $allowedOrigin) {
-              $response.Headers.Add("Access-Control-Allow-Origin", $allowedOrigin)
+            if ($allowedOrigins -contains $requestOrigin) {
+              $response.Headers.Add("Access-Control-Allow-Origin", $requestOrigin)
               $response.Headers.Add("Vary", "Origin")
             }
             $response.Headers.Add("Access-Control-Allow-Methods", "GET, POST, OPTIONS")

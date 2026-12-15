@@ -316,7 +316,8 @@ const ALLOWED_TABLES = new Set([
   'salary_profiles', 'crm_salary_profiles', 'payroll_records', 'crm_payroll_runs', 'crm_payslips',
   'crm_salary_adjustments', 'customer_tickets', 'staff_tasks', 'invoice_sequences',
   'network_invoices', 'network_notifications', 'crm_broadcasts',
-  'documents', 'document_items', 'store_settings', 'eway_bills'
+  'documents', 'document_items', 'store_settings', 'eway_bills',
+  'bank_transactions', 'sales_return_items', 'purchase_return_items', 'staff_invitations', 'sync_pairing_tokens'
 ]);
 
 const TABLES_WITHOUT_ORG_ID = new Set([

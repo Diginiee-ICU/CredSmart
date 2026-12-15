@@ -89,7 +89,7 @@ export default function CompareTally() {
         title="CredSmart vs Tally Prime — Free Modern Cloud Alternative | CredSmart by CredAlert"
         description="Comparing CredSmart POS with Tally Prime? Discover why Indian retail and wholesale businesses choose CredSmart for free cloud billing, fast POS checkout, and WhatsApp ledgers."
         keywords="Tally alternative free, CredSmart vs Tally, free cloud billing software India, Tally Prime alternative for retail, free POS software India"
-        canonicalUrl="https://pos.credalert.bussiness/compare-tally"
+        canonicalUrl="https://credsmart.online/compare-tally"
         breadcrumbs={[
           { name: "Home", url: "/" },
           { name: "Compare Tally", url: "/compare-tally" },

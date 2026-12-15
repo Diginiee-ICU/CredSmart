@@ -61,7 +61,7 @@ export function SharedLedgerModal({
   if (!isOpen) return null;
 
   const magicLink = currentParty
-    ? `https://credsmart.app/shared-ledger/${currentParty.id}?token=sl_${currentParty.id.slice(0, 8)}`
+    ? `${typeof window !== "undefined" ? window.location.origin : "https://credsmart.online"}/billing/parties/${currentParty.partyType === "supplier" ? "supplier" : "customer"}/${currentParty.id}?token=sl_${currentParty.id.slice(0, 8)}`
     : "";
 
   const handleCopyLink = () => {

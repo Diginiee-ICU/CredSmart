@@ -71,7 +71,7 @@ vercel --prod
 ```
 
 ### Option C: Manual Dashboard
-1. Go to https://vercel.com/dashboard
+1. Go to https://vercel.com/login
 2. Select `final-pos` project
 3. Go to Deployments tab
 4. Click "Redeploy" on latest deployment
@@ -128,7 +128,7 @@ npm run build
 
 ## Useful Links
 
-- **Vercel Dashboard**: https://vercel.com/dashboard
+- **Vercel Dashboard**: https://vercel.com/login
 - **Project URL**: Will be provided after first deployment
 - **Supabase Dashboard**: https://supabase.com/projects
 - **Vercel Docs**: https://vercel.com/docs

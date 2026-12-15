@@ -89,7 +89,7 @@ export default function CompareMyBillBook() {
         title="CredSmart vs myBillBook — 100% Free Alternative | CredSmart by CredAlert"
         description="Looking for the best free alternative to myBillBook? Compare CredSmart features, ₹0 pricing, multi-device cloud sync, barcode label printing, and multi-store management."
         keywords="myBillBook alternative free, CredSmart vs myBillBook, free billing app like mybillbook, best GST invoice app India, zero cost billing app"
-        canonicalUrl="https://pos.credalert.bussiness/compare-mybillbook"
+        canonicalUrl="https://credsmart.online/compare-mybillbook"
         breadcrumbs={[
           { name: "Home", url: "/" },
           { name: "Compare myBillBook", url: "/compare-mybillbook" },

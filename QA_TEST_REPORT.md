@@ -58,7 +58,7 @@ An exhaustive end-to-end Quality Assurance audit of CredSmart was conducted foll
 
 ### Page: CRM Role Management (`/crm/roles`)
 - **Status**: 🟢 **Clean (All Prior Defects Resolved)**
-- **Component File(s)**: [`src/pages/crm/RoleManagement.tsx`](file:///c:/Users/bishn/OneDrive/Documents/GitHub/CredSmart/src/pages/crm/RoleManagement.tsx)
+- **Component File(s)**: [`src/crm/components/StaffManager.tsx`](file:///c:/Users/bishn/OneDrive/Documents/GitHub/CredSmart/src/crm/components/StaffManager.tsx), [`src/crm/lib/staff-scope.ts`](file:///c:/Users/bishn/OneDrive/Documents/GitHub/CredSmart/src/crm/lib/staff-scope.ts)
 - **Audit Findings**:
   - **Routing & Navigation**: Fully isolated under `/crm/roles`. Breadcrumb navigates back to `/crm`.
   - **Buttons & Interactive Features**: "Add Staff User" opens the multi-tenant credential provisioning modal; "Create Custom Role" permits direct staff assignment during role initialization.
@@ -71,7 +71,7 @@ An exhaustive end-to-end Quality Assurance audit of CredSmart was conducted foll
 
 ### Page: CRM Enterprise Tasks (`/crm/tasks`)
 - **Status**: 🟢 **Clean**
-- **Component File(s)**: [`src/pages/crm/Tasks.tsx`](file:///c:/Users/bishn/OneDrive/Documents/GitHub/CredSmart/src/pages/crm/Tasks.tsx)
+- **Component File(s)**: [`src/crm/components/TeamHub.tsx`](file:///c:/Users/bishn/OneDrive/Documents/GitHub/CredSmart/src/crm/components/TeamHub.tsx)
 - **Audit Findings**:
   - **Routing & Navigation**: Active under `/crm/tasks`.
   - **Buttons & Interactive Features**: View switcher toggles between Kanban board and Table view. Proof-of-work modal triggers upon moving task from `in_progress` to `review`. Manager "Approve" and "Request Changes" actions function correctly.
@@ -84,7 +84,7 @@ An exhaustive end-to-end Quality Assurance audit of CredSmart was conducted foll
 
 ### Page: CRM Attendance & Geofencing (`/crm/attendance`)
 - **Status**: ⚠️ **Test Harness Role Filter Inconsistencies**
-- **Component File(s)**: [`src/pages/crm/Attendance.tsx`](file:///c:/Users/bishn/OneDrive/Documents/GitHub/CredSmart/src/pages/crm/Attendance.tsx), [`src/utils/crmGeoUtils.ts`](file:///c:/Users/bishn/OneDrive/Documents/GitHub/CredSmart/src/utils/crmGeoUtils.ts)
+- **Component File(s)**: [`src/crm/components/EmployeePortal.tsx`](file:///c:/Users/bishn/OneDrive/Documents/GitHub/CredSmart/src/crm/components/EmployeePortal.tsx), [`src/crm/lib/staff-portal.ts`](file:///c:/Users/bishn/OneDrive/Documents/GitHub/CredSmart/src/crm/lib/staff-portal.ts)
 - **Audit Findings**:
   - **Routing & Navigation**: Accessible under `/crm/attendance`.
   - **Buttons & Interactive Features**: Clock In / Clock Out button, Geofence Management dialog, Regularisation request drawer.
@@ -99,7 +99,7 @@ An exhaustive end-to-end Quality Assurance audit of CredSmart was conducted foll
 
 ### Page: CRM Salary & Payroll Management (`/crm/salary`)
 - **Status**: ⚠️ **Direct Table Query Violation & Preview Warning Interception**
-- **Component File(s)**: [`src/pages/crm/SalaryManagement.tsx`](file:///c:/Users/bishn/OneDrive/Documents/GitHub/CredSmart/src/pages/crm/SalaryManagement.tsx), [`src/utils/crmPayrollUtils.ts`](file:///c:/Users/bishn/OneDrive/Documents/GitHub/CredSmart/src/utils/crmPayrollUtils.ts)
+- **Component File(s)**: [`src/crm/components/Payroll.tsx`](file:///c:/Users/bishn/OneDrive/Documents/GitHub/CredSmart/src/crm/components/Payroll.tsx), [`src/crm/lib/workforce-rules.ts`](file:///c:/Users/bishn/OneDrive/Documents/GitHub/CredSmart/src/crm/lib/workforce-rules.ts)
 - **Audit Findings**:
   - **Routing & Navigation**: Isolated under `/crm/salary`.
   - **Buttons & Interactive Features**: Month picker, Run Payroll button, Lock Payroll button, Disburse action, Payslip PDF download modal.
@@ -113,7 +113,7 @@ An exhaustive end-to-end Quality Assurance audit of CredSmart was conducted foll
 
 ### Page: CRM Submodules: Meetings, Broadcasts, AI Assistant, Support
 - **Status**: 🟢 **Clean**
-- **Component File(s)**: [`src/pages/crm/Meet.tsx`](file:///c:/Users/bishn/OneDrive/Documents/GitHub/CredSmart/src/pages/crm/Meet.tsx), [`src/pages/crm/Broadcasts.tsx`](file:///c:/Users/bishn/OneDrive/Documents/GitHub/CredSmart/src/pages/crm/Broadcasts.tsx), [`src/pages/crm/AIAssistant.tsx`](file:///c:/Users/bishn/OneDrive/Documents/GitHub/CredSmart/src/pages/crm/AIAssistant.tsx), [`src/pages/crm/Support.tsx`](file:///c:/Users/bishn/OneDrive/Documents/GitHub/CredSmart/src/pages/crm/Support.tsx)
+- **Component File(s)**: [`src/crm/components/CrmApp.tsx`](file:///c:/Users/bishn/OneDrive/Documents/GitHub/CredSmart/src/crm/components/CrmApp.tsx), [`src/crm/components/TeamHub.tsx`](file:///c:/Users/bishn/OneDrive/Documents/GitHub/CredSmart/src/crm/components/TeamHub.tsx), [`src/crm/components/VoiceCopilot.tsx`](file:///c:/Users/bishn/OneDrive/Documents/GitHub/CredSmart/src/crm/components/VoiceCopilot.tsx), [`src/crm/components/CredAlertNudge.tsx`](file:///c:/Users/bishn/OneDrive/Documents/GitHub/CredSmart/src/crm/components/CredAlertNudge.tsx)
 - **Audit Findings**:
   - **Routing & Navigation**: Mapped cleanly to `/crm/meet`, `/crm/broadcasts`, `/crm/ai-assistant` (with alias `/crm/ai`), and `/crm/support`.
   - **Buttons & Interactive Features**: All 4 modules render headers, interactive tabs, message composers, and empty/loading states cleanly. Tested by `crmSubmodules.test.tsx` (11/11 tests passed).

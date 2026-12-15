@@ -139,7 +139,7 @@ export default function FaqPage() {
         title="Frequently Asked Questions (FAQ) — CredSmart by CredAlert"
         description="Find answers to all questions about CredSmart: free pricing, GST invoicing, thermal printers, barcode scanner setup, customer Khata, and multi-store management."
         keywords="CredSmart FAQ, free POS billing questions, GST invoice FAQ, thermal printer setup billing, barcode label maker questions, Udhar khata app FAQ"
-        canonicalUrl="https://pos.credalert.bussiness/faq"
+        canonicalUrl="https://credsmart.online/faq"
         breadcrumbs={[
           { name: "Home", url: "/" },
           { name: "FAQ", url: "/faq" },

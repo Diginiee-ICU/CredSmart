@@ -24,12 +24,12 @@ export default function About() {
     name: "About CredSmart by CredAlert",
     description:
       "CredSmart by CredAlert is India's free GST billing, POS, and business management software provider designed for Indian MSMEs.",
-    url: "https://pos.credalert.bussiness/about",
+    url: "https://credsmart.online/about",
     mainEntity: {
       "@type": "Organization",
       name: "CredSmart by CredAlert",
-      url: "https://pos.credalert.bussiness",
-      logo: "https://pos.credalert.bussiness/favicon.png",
+      url: "https://credsmart.online",
+      logo: "https://credsmart.online/favicon.png",
       description: "Indian commercial technology intermediary providing free GST billing and POS infrastructure by CredAlert.",
     },
   };
@@ -40,7 +40,7 @@ export default function About() {
         title="About Us — Empowering Indian MSMEs with Free Tech | CredSmart by CredAlert"
         description="Learn about CredSmart's mission to digitize 63M+ Indian micro and small businesses with free enterprise-grade GST billing, POS, and inventory software."
         keywords="about CredSmart, free billing software company India, MSME billing tech India, Section 2(1)(w) IT Act intermediary, DPDP compliant billing software"
-        canonicalUrl="https://pos.credalert.bussiness/about"
+        canonicalUrl="https://credsmart.online/about"
         breadcrumbs={[
           { name: "Home", url: "/" },
           { name: "About Us", url: "/about" },

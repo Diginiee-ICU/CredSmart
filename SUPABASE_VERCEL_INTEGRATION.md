@@ -84,7 +84,7 @@ VITE_SUPABASE_PUBLISHABLE_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzd
 #### 1. invite-staff
 **Location**: `supabase/functions/invite-staff/`
 **Purpose**: Send staff invitations
-**Endpoint**: `https://poljzjjpzbvievrjyhwx.supabase.co/functions/v1/invite-staff`
+**Endpoint**: `https://reutxqmxiuqrmgmgrlai.supabase.co/functions/v1/invite-staff`
 **Auth**: Requires JWT (Bearer token)
 **Secrets Used**: None
 **Database Uses**: Organizations, staff_members tables
@@ -103,7 +103,7 @@ const { data, error } = await supabase.functions.invoke("invite-staff", {
 #### 2. scrape-products
 **Location**: `supabase/functions/scrape-products/`
 **Purpose**: Scrape product data from websites
-**Endpoint**: `https://poljzjjpzbvievrjyhwx.supabase.co/functions/v1/scrape-products`
+**Endpoint**: `https://reutxqmxiuqrmgmgrlai.supabase.co/functions/v1/scrape-products`
 **Auth**: Requires JWT (Bearer token)
 **Secrets Used**: 
 - `GROQ_API_KEY`
@@ -131,7 +131,7 @@ const { data, error } = await supabase.functions.invoke("scrape-products", {
 ### From Frontend (Vercel)
 1. User loads app on Vercel
 2. App initializes Supabase client with:
-   - URL: `https://poljzjjpzbvievrjyhwx.supabase.co`
+   - URL: `https://reutxqmxiuqrmgmgrlai.supabase.co`
    - Anon Key: `VITE_SUPABASE_PUBLISHABLE_KEY`
 3. User logs in → JWT token issued
 4. Subsequent requests include JWT

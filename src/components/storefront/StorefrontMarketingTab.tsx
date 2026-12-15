@@ -29,7 +29,7 @@ export function StorefrontMarketingTab({
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedPromo, setCopiedPromo] = useState<string | null>(null);
 
-  const baseUrl = typeof window !== "undefined" ? window.location.origin : "https://pos.credalert.bussiness";
+  const baseUrl = typeof window !== "undefined" ? window.location.origin : "https://credsmart.online";
   const storeUrl = `${baseUrl}/store/${store.slug}`;
   const shortUrl = `${baseUrl}/c/${store.slug}`;
 

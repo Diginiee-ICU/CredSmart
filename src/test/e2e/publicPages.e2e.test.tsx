@@ -472,7 +472,7 @@ describe("CredSmart Desktop Public Pages E2E Master Suite", () => {
       expect(content).toContain("Disallow: /checkout");
       expect(content).toContain("Disallow: /pos");
       expect(content).toContain("Disallow: /inventory");
-      expect(content).toContain("Sitemap: https://pos.credalert.bussiness/sitemap.xml");
+      expect(content).toContain("Sitemap: https://credsmart.online/sitemap.xml");
     });
 
     // ── F20: Generative AI SEO (llms.txt) ──
@@ -482,7 +482,7 @@ describe("CredSmart Desktop Public Pages E2E Master Suite", () => {
 
       const content = fs.readFileSync(llmsPath, "utf-8");
       expect(content).toContain("CredSmart by CredAlert");
-      expect(content).toContain("https://pos.credalert.bussiness/");
+      expect(content).toContain("https://credsmart.online/");
       expect(content).toContain("100% Completely Free Forever");
       expect(content).toContain("Official GST Invoicing & Billing");
       expect(content).toContain("High-Speed Retail POS Counter");
@@ -494,7 +494,7 @@ describe("CredSmart Desktop Public Pages E2E Master Suite", () => {
         <SEOHead
           title="Custom SEO Title"
           description="Custom description for search engines."
-          canonicalUrl="https://pos.credalert.bussiness/custom"
+          canonicalUrl="https://credsmart.online/custom"
           structuredData={{
             "@context": "https://schema.org",
             "@type": "SoftwareApplication",
@@ -517,7 +517,7 @@ describe("CredSmart Desktop Public Pages E2E Master Suite", () => {
 
       // Verifies canonical link
       const canonical = document.querySelector('link[rel="canonical"]');
-      expect(canonical?.getAttribute("href")).toBe("https://pos.credalert.bussiness/custom");
+      expect(canonical?.getAttribute("href")).toBe("https://credsmart.online/custom");
 
       // Verifies JSON-LD script element
       const script = document.getElementById("seo-dynamic-structured-data");
@@ -550,14 +550,14 @@ describe("CredSmart Desktop Public Pages E2E Master Suite", () => {
           title="OpenGraph Test"
           description="OpenGraph tags verification"
           ogType="article"
-          ogImage="https://pos.credalert.bussiness/custom-og.png"
+          ogImage="https://credsmart.online/custom-og.png"
         />
       );
 
       expect(document.querySelector('meta[property="og:site_name"]')?.getAttribute("content")).toBe("CredSmart by CredAlert");
       expect(document.querySelector('meta[property="og:locale"]')?.getAttribute("content")).toBe("en_IN");
       expect(document.querySelector('meta[property="og:type"]')?.getAttribute("content")).toBe("article");
-      expect(document.querySelector('meta[property="og:image"]')?.getAttribute("content")).toBe("https://pos.credalert.bussiness/custom-og.png");
+      expect(document.querySelector('meta[property="og:image"]')?.getAttribute("content")).toBe("https://credsmart.online/custom-og.png");
     });
 
     it("T1.F19.2: validates Crawler Privacy Guard meta injection on protected route simulation", () => {
@@ -713,7 +713,7 @@ describe("CredSmart Desktop Public Pages E2E Master Suite", () => {
       );
 
       const canonical = document.querySelector('link[rel="canonical"]');
-      expect(canonical?.getAttribute("href")).toBe("https://pos.credalert.bussiness/pricing");
+      expect(canonical?.getAttribute("href")).toBe("https://credsmart.online/pricing");
     });
 
     it("T2.7: SEOHead handles empty optional props gracefully without throwing", () => {

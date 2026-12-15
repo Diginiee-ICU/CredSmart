@@ -16,7 +16,8 @@ const desktopPairingToken =
   `crds_desktop_${randomBytes(18).toString("hex")}`;
 
 const ALLOWED_ORIGINS = new Set([
-  "https://pos.credalert.business",
+  "https://credsmart.online",
+  "https://www.credsmart.online",
   "http://localhost:8080",
   "http://127.0.0.1:8080",
   "http://localhost:5173",

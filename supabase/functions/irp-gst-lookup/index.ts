@@ -146,7 +146,7 @@ Deno.serve(async (req) => {
     const password = credentialsOverride?.password || Deno.env.get("IRP_PASSWORD") || DEFAULT_SANDBOX_PASSWORD;
 
     const isProd = environment === "production";
-    const baseUrl = isProd ? "https://einvoice1.gst.gov.in" : "https://e-inv-api_sandbox.nic.in";
+    const baseUrl = isProd ? "https://einvoice1.gst.gov.in" : "https://einv-apisandbox.nic.in";
 
     const now = Date.now();
     let authToken = sessionCache?.authToken;

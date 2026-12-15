@@ -34,12 +34,12 @@ export default function GstBillingGuide() {
         name: "CredSmart by CredAlert",
         logo: {
           "@type": "ImageObject",
-          url: "https://pos.credalert.bussiness/favicon.png",
+          url: "https://credsmart.online/favicon.png",
         },
       },
       datePublished: "2026-01-01",
       dateModified: "2026-08-30",
-      mainEntityOfPage: "https://pos.credalert.bussiness/gst-billing-guide",
+      mainEntityOfPage: "https://credsmart.online/gst-billing-guide",
     },
     {
       "@context": "https://schema.org",
@@ -84,7 +84,7 @@ export default function GstBillingGuide() {
         title="GST Billing Guide 2026 — Tax Rules, Invoicing & Slabs in India | CredSmart by CredAlert"
         description="Comprehensive GST billing guide for Indian businesses. Learn how CGST, SGST, and IGST work, mandatory invoice rules, HSN codes, e-Invoicing, and how to file GSTR-1 effortlessly."
         keywords="GST billing guide India, GST invoice rules, CGST SGST calculation, HSN code rules, e-Invoicing thresholds India, GSTR-1 filing guide, free GST invoice software"
-        canonicalUrl="https://pos.credalert.bussiness/gst-billing-guide"
+        canonicalUrl="https://credsmart.online/gst-billing-guide"
         ogType="article"
         breadcrumbs={[
           { name: "Home", url: "/" },

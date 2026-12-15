@@ -106,7 +106,7 @@ export const DEFAULT_BRAND_CONFIG: ResolvedWhiteLabelBrand = {
   sidebar_theme: "dark",
   support_email: "support@credsmart.in",
   support_phone: "",
-  website_url: "https://pos.credalert.bussiness",
+  website_url: "https://credsmart.online",
   meta_title: "CredSmart by CredAlert — 100% Free GST Billing & POS Software India",
   meta_description:
     "CredSmart by CredAlert is India's all-in-one completely free business management platform. GST invoicing, POS retail billing, inventory management, customer ledger, and credit risk intelligence.",

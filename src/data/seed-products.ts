@@ -44,7 +44,7 @@ const groceryProducts: SeedProduct[] = [
   },
   {
     name: "Coca-Cola (300ml)", barcode: "8901491101356", brand: "Coca-Cola", category: "Beverages",
-    imageUrl: "https://images.unsplash.com/photo-1624552184280-9e73a820f1ff?w=400&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1556710807-a9261921475f?w=400&q=80",
     batch: { batchNumber: "BATCH-BV01", costPrice: 25, mrp: 35, stock: 60 },
   },
   {
@@ -137,7 +137,7 @@ const hardwareProducts: SeedProduct[] = [
   },
   {
     name: "Door Handle (SS)", barcode: "8901063010777", brand: "Ozone", category: "Hardware",
-    imageUrl: "https://images.unsplash.com/photo-1558618047-3c8c76ca7d13?w=400&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1632298095711-d546888879ee?w=400&q=80",
     batch: { batchNumber: "BATCH-HW07", costPrice: 180, mrp: 250, stock: 20 },
   },
   {
@@ -171,7 +171,7 @@ const fnbProducts: SeedProduct[] = [
   },
   {
     name: "Coca-Cola (2L)", barcode: "8901063020555", brand: "Coca-Cola", category: "Beverages",
-    imageUrl: "https://images.unsplash.com/photo-1624552184280-9e73a820f1ff?w=400&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1567103472667-6898f3a79cf2?w=400&q=80",
     batch: { batchNumber: "BATCH-FB05", costPrice: 70, mrp: 95, stock: 25 },
   },
   {
@@ -190,7 +190,7 @@ const clothingProducts: SeedProduct[] = [
   },
   {
     name: "Women's Kurti (L)", barcode: "8901063030222", brand: "W", category: "Ethnic Wear",
-    imageUrl: "https://images.unsplash.com/photo-1583391733956-6c78276477e2?w=400&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1760287364219-160c234ded00?w=400&q=80",
     batch: { batchNumber: "BATCH-CL02", costPrice: 450, mrp: 700, stock: 15 },
   },
   {
@@ -244,7 +244,7 @@ const electronicsProducts: SeedProduct[] = [
   },
   {
     name: "LED Desk Lamp", barcode: "8901063040666", brand: "Philips", category: "Lighting",
-    imageUrl: "https://images.unsplash.com/photo-1531177071211-ed1b7991938d?w=400&q=80",
+    imageUrl: "https://images.unsplash.com/photo-1569428047118-ae9338065103?w=400&q=80",
     batch: { batchNumber: "BATCH-EL06", costPrice: 380, mrp: 599, stock: 15 },
   },
 ];

@@ -83,7 +83,7 @@ export default function Pricing() {
         title="Pricing — 100% Free Forever GST Billing & POS Software | CredSmart by CredAlert"
         description="CredSmart is 100% free forever. No software fees, no hidden charges, no invoice limits. Compare our ₹0 transparent pricing against Vyapar, myBillBook, and Tally."
         keywords="free GST billing software, free POS software price, Vyapar pricing comparison, myBillBook pricing comparison, free retail billing software India, zero cost billing app"
-        canonicalUrl="https://pos.credalert.bussiness/pricing"
+        canonicalUrl="https://credsmart.online/pricing"
         breadcrumbs={[
           { name: "Home", url: "/" },
           { name: "Pricing", url: "/pricing" },

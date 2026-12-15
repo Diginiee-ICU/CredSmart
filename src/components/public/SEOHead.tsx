@@ -20,8 +20,8 @@ export interface SEOHeadProps {
   author?: string;
 }
 
-const DEFAULT_BASE_URL = "https://pos.credalert.bussiness";
-const DEFAULT_OG_IMAGE = "https://pos.credalert.bussiness/og-image.png";
+const DEFAULT_BASE_URL = "https://credsmart.online";
+const DEFAULT_OG_IMAGE = "https://credsmart.online/og-image.png";
 const DEFAULT_KEYWORDS =
   "free GST billing software India, POS billing software, GST invoicing app, inventory management, Udhar Khata, thermal billing printer, Vyapar alternative free, myBillBook alternative free, CredAlert credit intelligence";
 

@@ -26,7 +26,7 @@ export default function Security() {
     name: "CredSmart Security & Data Privacy Architecture",
     description:
       "Overview of CredSmart's bank-grade security infrastructure: 256-bit encryption, Row-Level Security (RLS), DPDP 2023 compliance, and automated backups.",
-    url: "https://pos.credalert.bussiness/security",
+    url: "https://credsmart.online/security",
   };
 
   const securityFeatures = [
@@ -68,7 +68,7 @@ export default function Security() {
         title="Security & Data Privacy Architecture — CredSmart by CredAlert"
         description="Learn how CredSmart protects your business billing and accounting records with 256-bit SSL encryption, Supabase RLS, immutable audit logs, and DPDP alignment."
         keywords="CredSmart security, billing software encryption, safe GST invoice cloud, DPDP 2023 compliance, row level security POS, business data protection"
-        canonicalUrl="https://pos.credalert.bussiness/security"
+        canonicalUrl="https://credsmart.online/security"
         breadcrumbs={[
           { name: "Home", url: "/" },
           { name: "Security Architecture", url: "/security" },

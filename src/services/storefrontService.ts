@@ -382,7 +382,7 @@ Please confirm my order. Thank you!`;
 
 export function buildWhatsAppPromoMessage(store: StorefrontSettings): string {
   const storeName = store.store_name || "Our Store";
-  const baseUrl = typeof window !== "undefined" ? window.location.origin : "https://pos.credalert.bussiness";
+  const baseUrl = typeof window !== "undefined" ? window.location.origin : "https://credsmart.online";
   const storeUrl = `${baseUrl}/store/${store.slug}`;
 
   return `✨ *Namaste! Shop online from ${storeName}* ✨

@@ -13,6 +13,7 @@ const adminRoutes = require('./routes/admin');
 const whiteLabelRoutes = require('./routes/whiteLabel');
 const uploadRoutes = require('./routes/upload');
 const rpcRoutes = require('./routes/rpc');
+const functionsRoutes = require('./routes/functions');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -160,6 +161,7 @@ app.use('/api', adminRoutes);     // For presence heartbeat, live users, admin m
 app.use('/api', whiteLabelRoutes); // For white-label branding requests, admin approval keys & tenant themes
 app.use('/', uploadRoutes);       // For /api/upload/:bucket and storage
 app.use('/', rpcRoutes);          // For /rpc/:fn and /rest/v1/:table
+app.use('/', functionsRoutes);    // For /functions/v1/:fn edge functions
 
 // 404 Handler
 app.use((req, res) => {
@@ -513,6 +515,127 @@ app.use((err, _req, res, _next) => {
       ALTER TABLE network_notifications ADD COLUMN IF NOT EXISTS category TEXT DEFAULT 'inward';
       ALTER TABLE network_notifications ADD COLUMN IF NOT EXISTS action_url TEXT DEFAULT '';
       ALTER TABLE network_notifications ADD COLUMN IF NOT EXISTS action_label TEXT DEFAULT '';
+
+      CREATE TABLE IF NOT EXISTS bank_transactions (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        org_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+        organization_id UUID REFERENCES organizations(id) ON DELETE CASCADE,
+        date DATE NOT NULL DEFAULT CURRENT_DATE,
+        type TEXT NOT NULL DEFAULT 'money_in',
+        account_id UUID,
+        target_account_id UUID,
+        amount NUMERIC(15,2) NOT NULL DEFAULT 0,
+        payment_mode TEXT DEFAULT 'Bank',
+        party_name TEXT DEFAULT '',
+        category TEXT DEFAULT '',
+        reference_no TEXT DEFAULT '',
+        notes TEXT DEFAULT '',
+        created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS sales_return_items (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        sales_return_id UUID NOT NULL REFERENCES sales_returns(id) ON DELETE CASCADE,
+        org_id UUID REFERENCES organizations(id) ON DELETE CASCADE,
+        organization_id UUID REFERENCES organizations(id) ON DELETE CASCADE,
+        product_id UUID REFERENCES products(id) ON DELETE SET NULL,
+        product_name TEXT NOT NULL DEFAULT '',
+        batch_number TEXT NOT NULL DEFAULT 'BATCH-01',
+        quantity NUMERIC(15,3) NOT NULL DEFAULT 1,
+        unit TEXT DEFAULT 'PCS',
+        alt_unit TEXT,
+        alt_qty NUMERIC(15,3),
+        alt_unit_conversion NUMERIC(12,4),
+        rate NUMERIC(15,2) NOT NULL DEFAULT 0,
+        tax_rate NUMERIC(5,2) NOT NULL DEFAULT 0,
+        discount_percent NUMERIC(5,2) NOT NULL DEFAULT 0,
+        discount_amount NUMERIC(15,2) NOT NULL DEFAULT 0,
+        taxable_amount NUMERIC(15,2) NOT NULL DEFAULT 0,
+        cgst_amount NUMERIC(15,2) NOT NULL DEFAULT 0,
+        sgst_amount NUMERIC(15,2) NOT NULL DEFAULT 0,
+        igst_amount NUMERIC(15,2) NOT NULL DEFAULT 0,
+        line_total NUMERIC(15,2) NOT NULL DEFAULT 0,
+        return_reason TEXT DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS purchase_return_items (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        purchase_return_id UUID NOT NULL REFERENCES purchase_returns(id) ON DELETE CASCADE,
+        org_id UUID REFERENCES organizations(id) ON DELETE CASCADE,
+        organization_id UUID REFERENCES organizations(id) ON DELETE CASCADE,
+        product_id UUID REFERENCES products(id) ON DELETE SET NULL,
+        product_name TEXT NOT NULL DEFAULT '',
+        batch_number TEXT NOT NULL DEFAULT 'BATCH-01',
+        quantity NUMERIC(15,3) NOT NULL DEFAULT 1,
+        cost_price NUMERIC(15,2) NOT NULL DEFAULT 0,
+        rate NUMERIC(15,2) NOT NULL DEFAULT 0,
+        line_total NUMERIC(15,2) NOT NULL DEFAULT 0,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS staff_invitations (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        org_id UUID REFERENCES organizations(id) ON DELETE CASCADE,
+        organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+        email TEXT NOT NULL,
+        phone TEXT DEFAULT '',
+        role TEXT NOT NULL DEFAULT 'cashier',
+        invited_by UUID,
+        status TEXT NOT NULL DEFAULT 'pending',
+        token TEXT DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        expires_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '7 days'),
+        UNIQUE (organization_id, email, status)
+      );
+
+      CREATE TABLE IF NOT EXISTS sync_pairing_tokens (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        org_id UUID REFERENCES organizations(id) ON DELETE CASCADE,
+        organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+        user_id UUID NOT NULL,
+        token_hash TEXT NOT NULL UNIQUE,
+        active BOOLEAN NOT NULL DEFAULT true,
+        last_used_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        expires_at TIMESTAMPTZ
+      );
+
+      ALTER TABLE organizations ADD COLUMN IF NOT EXISTS cash_in_hand NUMERIC(15,2) DEFAULT 0;
+      ALTER TABLE expenses ADD COLUMN IF NOT EXISTS organization_id UUID;
+      ALTER TABLE expenses ADD COLUMN IF NOT EXISTS expense_number TEXT;
+      ALTER TABLE expenses ADD COLUMN IF NOT EXISTS party_name TEXT DEFAULT 'General Expense Payee';
+      ALTER TABLE expenses ADD COLUMN IF NOT EXISTS date DATE DEFAULT CURRENT_DATE;
+      ALTER TABLE expenses ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
+
+      ALTER TABLE sales_returns ADD COLUMN IF NOT EXISTS organization_id UUID;
+      ALTER TABLE sales_returns ADD COLUMN IF NOT EXISTS customer_name TEXT DEFAULT '';
+      ALTER TABLE sales_returns ADD COLUMN IF NOT EXISTS customer_phone TEXT DEFAULT '';
+      ALTER TABLE sales_returns ADD COLUMN IF NOT EXISTS customer_gstin TEXT DEFAULT '';
+      ALTER TABLE sales_returns ADD COLUMN IF NOT EXISTS customer_address TEXT DEFAULT '';
+      ALTER TABLE sales_returns ADD COLUMN IF NOT EXISTS place_of_supply TEXT DEFAULT '27-Maharashtra';
+      ALTER TABLE sales_returns ADD COLUMN IF NOT EXISTS return_number TEXT DEFAULT '';
+      ALTER TABLE sales_returns ADD COLUMN IF NOT EXISTS original_invoice_number TEXT DEFAULT '';
+      ALTER TABLE sales_returns ADD COLUMN IF NOT EXISTS original_invoice_date DATE;
+      ALTER TABLE sales_returns ADD COLUMN IF NOT EXISTS return_action TEXT DEFAULT 'return_to_stock';
+      ALTER TABLE sales_returns ADD COLUMN IF NOT EXISTS settlement_mode TEXT DEFAULT 'store_credit';
+      ALTER TABLE sales_returns ADD COLUMN IF NOT EXISTS subtotal NUMERIC(15,2) DEFAULT 0;
+      ALTER TABLE sales_returns ADD COLUMN IF NOT EXISTS discount_amount NUMERIC(15,2) DEFAULT 0;
+      ALTER TABLE sales_returns ADD COLUMN IF NOT EXISTS taxable_amount NUMERIC(15,2) DEFAULT 0;
+      ALTER TABLE sales_returns ADD COLUMN IF NOT EXISTS cgst_amount NUMERIC(15,2) DEFAULT 0;
+      ALTER TABLE sales_returns ADD COLUMN IF NOT EXISTS sgst_amount NUMERIC(15,2) DEFAULT 0;
+      ALTER TABLE sales_returns ADD COLUMN IF NOT EXISTS igst_amount NUMERIC(15,2) DEFAULT 0;
+      ALTER TABLE sales_returns ADD COLUMN IF NOT EXISTS tax_amount NUMERIC(15,2) DEFAULT 0;
+      ALTER TABLE sales_returns ADD COLUMN IF NOT EXISTS round_off NUMERIC(15,2) DEFAULT 0;
+      ALTER TABLE sales_returns ADD COLUMN IF NOT EXISTS notes TEXT DEFAULT '';
+      ALTER TABLE sales_returns ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
+
+      ALTER TABLE purchase_returns ADD COLUMN IF NOT EXISTS organization_id UUID;
+      ALTER TABLE purchase_returns ADD COLUMN IF NOT EXISTS return_number TEXT DEFAULT '';
+      ALTER TABLE purchase_returns ADD COLUMN IF NOT EXISTS purchase_id UUID;
+      ALTER TABLE purchase_returns ADD COLUMN IF NOT EXISTS notes TEXT DEFAULT '';
+      ALTER TABLE purchase_returns ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
     `);
 
     console.log('[DB Bootstrap] Successfully verified schema, synchronized users, and aligned tenant ownership');

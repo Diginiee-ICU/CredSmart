@@ -969,4 +969,106 @@ router.post('/store-settings', async (req, res) => {
   }
 });
 
+// ==================== STAFF INVITATIONS ====================
+
+router.get('/staff-invitations', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.query.org_id || req.query.organization_id;
+    if (!orgId) return res.json([]);
+    const result = await pool.query(
+      'SELECT * FROM staff_invitations WHERE (org_id = $1 OR organization_id = $1) ORDER BY created_at DESC',
+      [orgId]
+    );
+    return res.json(result.rows);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/staff-invitations', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.body.org_id || req.body.organization_id;
+    if (!orgId) return res.status(400).json({ error: 'Organization ID is required' });
+    const { email, phone = null, role = 'cashier', status = 'pending', invited_by, expires_at } = req.body || {};
+    if (!email) return res.status(400).json({ error: 'Email is required' });
+    const cleanEmail = String(email).toLowerCase().trim();
+    const inviter = isUuid(invited_by) ? invited_by : (isUuid(req.user?.id) ? req.user.id : null);
+    const result = await pool.query(
+      `INSERT INTO staff_invitations (org_id, organization_id, email, phone, role, invited_by, status, expires_at)
+       VALUES ($1, $1, $2, $3, $4, $5, $6, COALESCE($7::timestamptz, NOW() + INTERVAL '7 days'))
+       ON CONFLICT (organization_id, email, status) DO UPDATE SET
+         role = EXCLUDED.role,
+         phone = COALESCE(EXCLUDED.phone, staff_invitations.phone),
+         invited_by = COALESCE(EXCLUDED.invited_by, staff_invitations.invited_by),
+         expires_at = EXCLUDED.expires_at
+       RETURNING *`,
+      [orgId, cleanEmail, phone, role, inviter, status, expires_at || null]
+    );
+    return res.status(201).json(result.rows[0]);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/staff-invitations/:id', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.body.org_id || req.body.organization_id;
+    const updates = { ...req.body };
+    delete updates.id;
+    delete updates.created_at;
+    delete updates.org_id;
+    delete updates.organization_id;
+    const fields = Object.keys(updates).filter((k) => /^[a-zA-Z0-9_]+$/.test(k));
+    if (fields.length === 0) return res.status(400).json({ error: 'No fields to update' });
+    const setClauses = fields.map((f, i) => `"${f}" = $${i + 3}`).join(', ');
+    const values = fields.map((f) => updates[f]);
+    const result = await pool.query(
+      `UPDATE staff_invitations SET ${setClauses} WHERE id = $1 AND (org_id = $2 OR organization_id = $2) RETURNING *`,
+      [req.params.id, orgId, ...values]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ error: 'Invitation not found' });
+    return res.json(result.rows[0]);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/staff-invitations/:id', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.query.org_id || req.query.organization_id;
+    await pool.query(
+      'DELETE FROM staff_invitations WHERE id = $1 AND (org_id = $2 OR organization_id = $2)',
+      [req.params.id, orgId]
+    );
+    return res.json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// ==================== SYNC PAIRING TOKENS ====================
+
+router.post('/sync/pairing-tokens', async (req, res) => {
+  try {
+    const orgId = req.orgId || req.body.organization_id || req.body.org_id;
+    const { user_id, token_hash, active = true } = req.body || {};
+    const effectiveUser = isUuid(user_id) ? user_id : (isUuid(req.user?.id) ? req.user.id : null);
+    if (!orgId || !effectiveUser || !token_hash) {
+      return res.status(400).json({ error: 'organization_id, user_id, and token_hash are required' });
+    }
+    const result = await pool.query(
+      `INSERT INTO sync_pairing_tokens (org_id, organization_id, user_id, token_hash, active)
+       VALUES ($1, $1, $2, $3, $4)
+       ON CONFLICT (token_hash) DO UPDATE SET
+         active = EXCLUDED.active,
+         last_used_at = NOW()
+       RETURNING *`,
+      [orgId, effectiveUser, token_hash, Boolean(active)]
+    );
+    return res.status(201).json({ success: true, token: result.rows[0] });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 module.exports = router;

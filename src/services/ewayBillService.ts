@@ -462,7 +462,7 @@ export const ewayBillService = {
     if (!orgId || (typeof navigator !== "undefined" && !navigator.onLine)) return local;
 
     try {
-      const res = await apiGet<Record<string, unknown>[]>("/api/eway-bills", {
+      const res = await apiGet<Record<string, unknown>[]>("/eway-bills", {
         org_id: orgId,
       });
       if (res.data && Array.isArray(res.data)) {
@@ -539,7 +539,7 @@ export const ewayBillService = {
       // Persist to eway_bills table via Express API
       if (isUuid(orgId) && isUuid(updatedRecord.id)) {
         try {
-          await apiPost("/api/eway-bills", {
+          await apiPost("/eway-bills", {
             id: updatedRecord.id,
             org_id: orgId,
             organization_id: orgId,

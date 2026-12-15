@@ -34,12 +34,12 @@ export default function BarcodeGuide() {
         name: "CredSmart by CredAlert",
         logo: {
           "@type": "ImageObject",
-          url: "https://pos.credalert.bussiness/favicon.png",
+          url: "https://credsmart.online/favicon.png",
         },
       },
       datePublished: "2026-01-01",
       dateModified: "2026-08-30",
-      mainEntityOfPage: "https://pos.credalert.bussiness/barcode-generator-guide",
+      mainEntityOfPage: "https://credsmart.online/barcode-generator-guide",
     },
     {
       "@context": "https://schema.org",
@@ -83,7 +83,7 @@ export default function BarcodeGuide() {
         title="Barcode Label Generator Guide — Free Retail Sticker Printing | CredSmart"
         description="Comprehensive guide on barcode label design, thermal roll sticker printing, Code 128 generation, and A4 multi-label layouts for retail stores in India."
         keywords="barcode generator guide India, free barcode sticker maker, Code 128 label designer, EAN 13 barcode generator free, thermal roll barcode printer India"
-        canonicalUrl="https://pos.credalert.bussiness/barcode-generator-guide"
+        canonicalUrl="https://credsmart.online/barcode-generator-guide"
         ogType="article"
         breadcrumbs={[
           { name: "Home", url: "/" },

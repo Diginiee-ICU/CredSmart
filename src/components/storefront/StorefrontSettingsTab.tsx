@@ -43,7 +43,7 @@ export function StorefrontSettingsTab({
     setFormData(settings);
   }, [settings]);
 
-  const baseUrl = typeof window !== "undefined" ? window.location.origin : "https://pos.credalert.bussiness";
+  const baseUrl = typeof window !== "undefined" ? window.location.origin : "https://credsmart.online";
   const storeUrl = `${baseUrl}/store/${formData.slug}`;
 
   const handleCopyLink = async () => {
