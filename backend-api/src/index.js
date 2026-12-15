@@ -244,7 +244,7 @@ app.use((err, _req, res, _next) => {
 
     // 2. Synchronize users from auth.users (Supabase GoTrue) if present
     await pool.query(`
-      DO $
+      DO $$
       BEGIN
         IF to_regclass('auth.users') IS NOT NULL THEN
           BEGIN
@@ -267,13 +267,13 @@ app.use((err, _req, res, _next) => {
             NULL;
           END;
         END IF;
-      END $;
+      END $$;
     `);
 
     // 3. Backfill any known users from organizations, memberships, presence, or sales
     await pool.query(`
       INSERT INTO users (id, email, full_name, phone, avatar_url, created_at, password_hash)
-      SELECT
+      SELECT DISTINCT ON (all_u.id)
         all_u.id,
         COALESCE(NULLIF(TRIM(all_u.email), ''), 'user_' || substr(all_u.id::text, 1, 8) || '@credsmart.online') as email,
         COALESCE(NULLIF(TRIM(all_u.full_name), ''), 'Business Member') as full_name,
@@ -283,15 +283,16 @@ app.use((err, _req, res, _next) => {
         '$2a$10$N9qo8uLOickgx2ZMRZoMye.I.kF1Yp6P6Yg3l4uM6gVfTfD1.B8xG'
       FROM (
         SELECT owner_id as id, email, name as full_name, phone, logo_url as avatar_url, created_at FROM organizations WHERE owner_id IS NOT NULL
-        UNION
+        UNION ALL
         SELECT user_id as id, NULL as email, NULL as full_name, NULL as phone, NULL as avatar_url, created_at FROM org_memberships WHERE user_id IS NOT NULL
-        UNION
+        UNION ALL
         SELECT user_id as id, NULL as email, NULL as full_name, NULL as phone, NULL as avatar_url, created_at FROM organization_memberships WHERE user_id IS NOT NULL
-        UNION
+        UNION ALL
         SELECT user_id as id, user_email as email, user_name as full_name, NULL as phone, NULL as avatar_url, last_active_at as created_at FROM user_presence WHERE user_id IS NOT NULL
-        UNION
+        UNION ALL
         SELECT created_by as id, NULL as email, NULL as full_name, NULL as phone, NULL as avatar_url, created_at FROM sales WHERE created_by IS NOT NULL
       ) all_u
+      ORDER BY all_u.id, NULLIF(TRIM(all_u.email), '') NULLS LAST, all_u.created_at ASC NULLS LAST
       ON CONFLICT (id) DO UPDATE SET
         email = COALESCE(NULLIF(EXCLUDED.email, ''), users.email),
         full_name = COALESCE(NULLIF(EXCLUDED.full_name, ''), users.full_name);
